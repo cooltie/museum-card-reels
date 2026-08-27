@@ -3,6 +3,7 @@ import { Resvg } from "@resvg/resvg-js";
 import fs from "node:fs";
 import path from "node:path";
 import type { Card } from "./types";
+import { fetchImage } from "./images";
 
 const WIDTH = 1080;
 const HEIGHT = 1920;
@@ -35,15 +36,9 @@ function loadFonts(): SatoriFont[] {
 }
 
 async function imageToDataUri(url: string): Promise<string | null> {
-  try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const buf = Buffer.from(await res.arrayBuffer());
-    const mime = res.headers.get("content-type") ?? "image/jpeg";
-    return `data:${mime};base64,${buf.toString("base64")}`;
-  } catch {
-    return null;
-  }
+  const img = await fetchImage(url);
+  if (!img) return null;
+  return `data:${img.mediaType};base64,${img.data.toString("base64")}`;
 }
 
 export async function renderCard(

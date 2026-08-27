@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { fetchImage } from "./images";
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -26,14 +27,30 @@ export async function planCards(params: {
   const { title, text, images, cardCount } = params;
 
   // Cap candidate images sent to the model to keep the request reasonably sized.
+  // We fetch bytes ourselves (some hosts, e.g. Wikimedia, block Anthropic's own
+  // URL fetcher) and keep each image's original index for the imageIndex map-back.
   const candidateImages = images.slice(0, 20);
-  const imageBlocks = candidateImages.flatMap((url, i) => [
-    { type: "text" as const, text: `Image #${i}:` },
-    {
-      type: "image" as const,
-      source: { type: "url" as const, url },
-    },
-  ]);
+  const fetched = await Promise.all(candidateImages.map((url) => fetchImage(url)));
+
+  const imageBlocks = fetched.flatMap((img, i) =>
+    img
+      ? [
+          { type: "text" as const, text: `Image #${i}:` },
+          {
+            type: "image" as const,
+            source: {
+              type: "base64" as const,
+              media_type: img.mediaType as
+                | "image/jpeg"
+                | "image/png"
+                | "image/gif"
+                | "image/webp",
+              data: img.data.toString("base64"),
+            },
+          },
+        ]
+      : []
+  );
 
   const message = await anthropic.messages.create({
     model: "claude-sonnet-5",
