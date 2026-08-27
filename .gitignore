@@ -36,6 +36,10 @@ yarn-error.log*
 # vercel
 .vercel
 
+# local rendered-card storage (ephemeral by design)
+/.storage
+!/public/fonts/.gitkeep
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

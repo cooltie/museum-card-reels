@@ -1,36 +1,55 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# museum-card-reels
 
-## Getting Started
+Вставляешь ссылку на статью → получаешь набор карточек в формате
+сторис/рилс (перефразированный текст + подобранные изображения),
+скачиваешь PNG. Ничего не сохраняется дольше сессии.
 
-First, run the development server:
+## Setup
+
+```bash
+npm install
+cp .env.example .env   # заполнить ANTHROPIC_API_KEY
+```
+
+Рендер карточек (satori) требует шрифт на диске — положи файлы в
+`public/fonts/`:
+
+- `Inter-Regular.ttf`
+- `Inter-Bold.ttf`
+
+(fonts.google.com/specimen/Inter)
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Как это работает
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. `POST /api/jobs` — принимает `{ url, cardCount }`, сразу возвращает
+   `id`, дальше в фоне: парсит статью (`lib/parse.ts`), зовёт Claude
+   (`lib/llm.ts`) на перефраз + распределение по карточкам + подбор
+   изображений.
+2. Клиент поллит `GET /api/jobs/[id]` (`app/jobs/[id]/page.tsx`) —
+   экран меняется по `status`: `parsing/processing` → `ready` (review
+   и правка текста/цветов) → `rendering` → `done` (скачивание).
+3. `POST /api/jobs/[id]/render` — рендерит каждую карточку в PNG
+   (`lib/render.tsx`, satori → resvg) на диск (`STORAGE_DIR`,
+   локально `.storage/`).
+4. `GET /api/files/[jobId]/[cardId]` — отдаёт PNG.
+5. Job и файлы job'а самоудаляются через 30 минут после создания
+   (`lib/store.ts`).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Deploy на Railway
 
-## Learn More
+1. New service → Deploy from Dockerfile (в репозитории уже есть `Dockerfile`).
+2. Env: `ANTHROPIC_API_KEY`.
+3. Подключить Volume, смонтировать на `/data/storage` (уже задан как
+   `STORAGE_DIR` в Dockerfile) — иначе рендеры теряются при рестарте
+   контейнера между запросами одного job'а.
 
-To learn more about Next.js, take a look at the following resources:
+## Что дальше (не в скелете)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- PDF-источники (сейчас только URL статьи)
+- Больше шаблонов карточек (сейчас: `image-full`, `image-top`, `white`)
+- Явный экран processing с progress-баром вместо одной фразы
+- Rate limiting / защита от абьюза (сервис анонимный)
