@@ -1,4 +1,4 @@
-export type CardTemplate = "image-full" | "image-top" | "white";
+export type CardTemplate = "image-full" | "image-full-top" | "image-top" | "image-bottom" | "white";
 
 export type Card = {
   id: string;
@@ -27,5 +27,9 @@ export type Job = {
   status: JobStatus;
   error?: string;
   cards: Card[];
+  // Every usable image the article had (already fetched, filtered, sized) —
+  // lets the review screen offer "swap this card's image" without a re-fetch
+  // or another LLM call.
+  availableImages: string[];
   createdAt: number;
 };

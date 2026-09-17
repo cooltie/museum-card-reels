@@ -29,6 +29,12 @@ export function cardFilePath(jobId: string, cardId: string) {
   return path.join(jobDir(jobId), `${cardId}.png`);
 }
 
+// User-uploaded images live alongside a job's rendered PNGs, so they're
+// cleaned up by the same TTL/deleteJob path — no separate lifecycle to track.
+export function uploadFilePath(jobId: string, fileId: string, ext: string) {
+  return path.join(jobDir(jobId), "uploads", `${fileId}.${ext}`);
+}
+
 export function createJob(job: Job) {
   jobs.set(job.id, job);
   scheduleCleanup(job.id);

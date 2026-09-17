@@ -1,12 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { fetchImage } from "./images";
+import { fetchImage, getImageMeta, toPreviewJpeg } from "./images";
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 export type LlmCardPlan = {
   index: number;
   text: string;
-  imageIndex: number | null;
+  imageUrl: string | null;
 };
 
 const SYSTEM_PROMPT = `You turn long-form articles into a sequence of short, punchy cards for an Instagram-Reels-style carousel.
@@ -18,39 +18,57 @@ Rules:
 - You are given a numbered list of candidate images as image content blocks, in the same order as their index. Assign each card the single best-matching image index, or null if none fit. Don't reuse an image on more than one card unless there are more cards than usable images. If more images are usable than cards need, pick the best-matching ones for the story and drop the rest.
 - Respond by calling the emit_cards tool only. No prose.`;
 
+export type PlanResult = {
+  cards: LlmCardPlan[];
+  // The full usable candidate pool the LLM chose from (fetched, size- and
+  // junk-filtered) — the review screen offers these as swap options per
+  // card, since re-fetching/re-filtering them again would be wasted work.
+  candidateImages: string[];
+};
+
 export async function planCards(params: {
   title: string;
   text: string;
   images: string[];
   cardCount: number;
-}): Promise<LlmCardPlan[]> {
+}): Promise<PlanResult> {
   const { title, text, images, cardCount } = params;
 
-  // Cap candidate images sent to the model to keep the request reasonably sized.
-  // We fetch bytes ourselves (some hosts, e.g. Wikimedia, block Anthropic's own
-  // URL fetcher) and keep each image's original index for the imageIndex map-back.
-  const candidateImages = images.slice(0, 20);
-  const fetched = await Promise.all(candidateImages.map((url) => fetchImage(url)));
-
-  const imageBlocks = fetched.flatMap((img, i) =>
-    img
-      ? [
-          { type: "text" as const, text: `Image #${i}:` },
-          {
-            type: "image" as const,
-            source: {
-              type: "base64" as const,
-              media_type: img.mediaType as
-                | "image/jpeg"
-                | "image/png"
-                | "image/gif"
-                | "image/webp",
-              data: img.data.toString("base64"),
-            },
-          },
-        ]
-      : []
+  // We fetch bytes ourselves (some hosts, e.g. Wikimedia, block Anthropic's
+  // own URL fetcher). Small images aren't dropped here — they're still
+  // usable, just rendered at natural size instead of stretched to fill the
+  // frame (see lib/render.tsx) — only undecodable ones are excluded. Cap
+  // the fetch pool generously since a chunk of candidates may still fail
+  // to fetch or decode.
+  const fetchPool = images.slice(0, 40);
+  const fetched = await Promise.all(
+    fetchPool.map(async (url) => {
+      const img = await fetchImage(url);
+      if (!img) return null;
+      const meta = await getImageMeta(img.data);
+      if (!meta) return null;
+      return { url, ...img };
+    })
   );
+  const candidates = fetched.filter((c): c is NonNullable<typeof c> => c !== null).slice(0, 20);
+
+  // The model only needs to judge "does this photo fit this paragraph" —
+  // send a cheap small preview here, not the full-size (1600px+) original.
+  // candidates[].url (full size) is still what ends up as the card's
+  // imageUrl for the actual render later.
+  const previews = await Promise.all(candidates.map((img) => toPreviewJpeg(img.data)));
+
+  const imageBlocks = previews.flatMap((preview, i) => [
+    { type: "text" as const, text: `Image #${i}:` },
+    {
+      type: "image" as const,
+      source: {
+        type: "base64" as const,
+        media_type: "image/jpeg" as const,
+        data: preview.toString("base64"),
+      },
+    },
+  ]);
 
   const message = await anthropic.messages.create({
     model: "claude-sonnet-5",
@@ -103,12 +121,12 @@ export async function planCards(params: {
     cards: { text: string; imageIndex: number | null }[];
   };
 
-  return parsed.cards.map((c, i) => ({
-    index: i,
-    text: c.text,
-    imageIndex:
-      c.imageIndex != null && candidateImages[c.imageIndex]
-        ? c.imageIndex
-        : null,
-  }));
+  return {
+    cards: parsed.cards.map((c, i) => ({
+      index: i,
+      text: c.text,
+      imageUrl: c.imageIndex != null ? candidates[c.imageIndex]?.url ?? null : null,
+    })),
+    candidateImages: candidates.map((c) => c.url),
+  };
 }

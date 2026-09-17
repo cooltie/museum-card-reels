@@ -21,7 +21,7 @@ export default function CreatePage() {
         body: JSON.stringify({ url, cardCount }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Что-то пошло не так");
+      if (!res.ok) throw new Error(data.error ?? "Something went wrong");
       router.push(`/jobs/${data.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -32,11 +32,11 @@ export default function CreatePage() {
   return (
     <main className="flex flex-1 flex-col px-6 py-10">
       <form onSubmit={handleSubmit} className="mx-auto flex w-full max-w-sm flex-col gap-6">
-        <h1 className="text-2xl font-bold">Новые карточки</h1>
+        <h1 className="text-2xl font-bold">New cards</h1>
 
         <label className="flex flex-col gap-2">
           <span className="text-sm font-medium text-gray-700">
-            Количество карточек: {cardCount}
+            Number of cards: {cardCount}
           </span>
           <input
             type="range"
@@ -49,7 +49,7 @@ export default function CreatePage() {
         </label>
 
         <label className="flex flex-col gap-2">
-          <span className="text-sm font-medium text-gray-700">Ссылка на статью</span>
+          <span className="text-sm font-medium text-gray-700">Article link</span>
           <input
             type="url"
             required
@@ -67,7 +67,7 @@ export default function CreatePage() {
           disabled={loading}
           className="w-full rounded-full bg-black px-8 py-4 text-base font-semibold text-white disabled:opacity-50"
         >
-          {loading ? "Запускаем…" : "Сгенерировать"}
+          {loading ? "Starting…" : "Generate"}
         </button>
       </form>
     </main>

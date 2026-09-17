@@ -18,10 +18,9 @@ export async function POST(
   ensureJobDir(id);
 
   try {
-    const label = hostname(job.sourceUrl);
     const cards = await Promise.all(
       job.cards.map(async (card) => {
-        const png = await renderCard(card, label, job.cards.length);
+        const png = await renderCard(card, job.sourceUrl, job.cards.length);
         fs.writeFileSync(cardFilePath(id, card.id), png);
         return { ...card, renderUrl: `/api/files/${id}/${card.id}` };
       })
@@ -32,13 +31,5 @@ export async function POST(
     const message = err instanceof Error ? err.message : String(err);
     updateJob(id, { status: "error", error: message });
     return NextResponse.json({ error: message }, { status: 500 });
-  }
-}
-
-function hostname(url: string) {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return url;
   }
 }

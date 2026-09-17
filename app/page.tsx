@@ -5,21 +5,21 @@ export default function Home() {
     <main className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
       <div className="mx-auto flex max-w-sm flex-col items-center gap-6">
         <h1 className="text-3xl font-bold tracking-tight">
-          Статья → карточки
+          Article → cards
         </h1>
         <p className="text-base text-gray-600">
-          Вставь ссылку на статью о музее или экспонате — получишь набор
-          карточек в формате сторис/рилс, готовых к скачиванию.
+          Paste a link to a museum or exhibit article — get a carousel-ready
+          set of cards, ready to download.
         </p>
         <p className="text-sm text-gray-400">
-          Карточки хранятся только до скачивания и удаляются автоматически —
-          мы ничего не сохраняем на сервере.
+          Cards are kept only until you download them and are deleted
+          automatically — we don&apos;t store anything long-term.
         </p>
         <Link
           href="/create"
           className="mt-2 w-full rounded-full bg-black px-8 py-4 text-base font-semibold text-white active:scale-[0.98]"
         >
-          Создать карточки
+          Create cards
         </Link>
       </div>
     </main>

@@ -20,7 +20,7 @@ export async function PATCH(
   if (!job) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const body = await req.json().catch(() => null);
-  const { cardId, text, textColor, bgColor, template } = body ?? {};
+  const { cardId, text, textColor, bgColor, template, imageUrl } = body ?? {};
   if (!cardId) {
     return NextResponse.json({ error: "cardId required" }, { status: 400 });
   }
@@ -33,6 +33,7 @@ export async function PATCH(
           ...(textColor !== undefined ? { textColor } : {}),
           ...(bgColor !== undefined ? { bgColor } : {}),
           ...(template !== undefined ? { template } : {}),
+          ...(imageUrl !== undefined ? { imageUrl } : {}),
         }
       : c
   );

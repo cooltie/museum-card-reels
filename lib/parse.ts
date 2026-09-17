@@ -1,4 +1,4 @@
-import { extract } from "@extractus/article-extractor";
+import { extract, extractFromHtml, type ArticleData } from "@extractus/article-extractor";
 
 export type ParsedSource = {
   title: string;
@@ -17,6 +17,31 @@ function htmlToText(html: string): string {
     .replace(/[ \t]+/g, " ")
     .replace(/\n{2,}/g, "\n\n")
     .trim();
+}
+
+// Wikipedia article HTML links to small pre-generated thumbnails, served
+// from thumb.wikimedia.org (or upload.wikimedia.org elsewhere) as
+// ".../thumb/a/ab/File.jpg/220px-File.jpg". Asking that same host directly
+// for an arbitrary bigger width 400s — it only serves specific cached
+// sizes. Special:FilePath?width=N is the documented way to ask MediaWiki
+// for "the biggest thumb you've got up to N", and it 302s to whatever
+// thumb URL actually exists (or the original, if smaller than N).
+const WIKIMEDIA_THUMB_RE =
+  /^https?:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/([a-z0-9.-]+)\/thumb\/[0-9a-f]\/[0-9a-f]{2}\/([^/]+)\/\d+px-[^/?]+(?:\?.*)?$/i;
+const TARGET_THUMB_WIDTH = 1600;
+
+// The path segment right after /wikipedia/ says where a file lives: Commons
+// ("commons") never allows fair-use uploads — everything there is under a
+// free license (CC BY-SA/CC BY/public domain) safe to reuse anywhere. A
+// language-specific project ("ru", "en", ...) can host *local* fair-use
+// files instead, licensed only for use inside that one Wikipedia article —
+// not for reuse elsewhere. Returns null to drop anything we can't clear.
+function upgradeWikimediaThumb(url: string): string | null {
+  const m = url.match(WIKIMEDIA_THUMB_RE);
+  if (!m) return url; // not a Wikimedia thumb at all (some other site's image)
+  const [, project, filename] = m;
+  if (project !== "commons") return null;
+  return `https://commons.wikimedia.org/wiki/Special:FilePath/${filename}?width=${TARGET_THUMB_WIDTH}`;
 }
 
 function extractImages(html: string, baseUrl: string): string[] {
@@ -41,11 +66,12 @@ function extractImages(html: string, baseUrl: string): string[] {
       // drop obvious icons/tracking pixels and formats Claude vision won't accept
       .filter((u) => !/icon|logo|sprite|pixel|1x1/i.test(u))
       .filter((u) => !/\.svg(\?|$)/i.test(u))
+      .map(upgradeWikimediaThumb)
+      .filter((u): u is string => u !== null)
   );
 }
 
-export async function parseSource(url: string): Promise<ParsedSource> {
-  const article = await extract(url);
+function toParsedSource(article: ArticleData | null, url: string): ParsedSource {
   if (!article || !article.content) {
     throw new Error("Could not extract article content from URL");
   }
@@ -53,8 +79,8 @@ export async function parseSource(url: string): Promise<ParsedSource> {
   const images = extractImages(article.content, url);
   if (article.image) {
     try {
-      const abs = new URL(article.image, url).toString();
-      if (!images.includes(abs)) images.unshift(abs);
+      const abs = upgradeWikimediaThumb(new URL(article.image, url).toString());
+      if (abs && !images.includes(abs)) images.unshift(abs);
     } catch {
       // ignore malformed lead image url
     }
@@ -65,4 +91,17 @@ export async function parseSource(url: string): Promise<ParsedSource> {
     text: htmlToText(article.content),
     images,
   };
+}
+
+export async function parseSource(url: string): Promise<ParsedSource> {
+  const article = await extract(url);
+  return toParsedSource(article, url);
+}
+
+// Same extraction, from HTML already in hand — lets a caller cache the raw
+// page fetch and re-run extraction (which can change, e.g. image filtering)
+// without re-fetching the page or a stale cached ParsedSource going stale.
+export async function parseHtml(html: string, url: string): Promise<ParsedSource> {
+  const article = await extractFromHtml(html, url);
+  return toParsedSource(article, url);
 }

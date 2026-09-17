@@ -3,6 +3,10 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  /* Brand hexagon mark (design_handoff_mau_design_system favicons) —
+     same orange fill in both themes, outline flips for contrast. */
+  --hex-accent: #e35336;
+  --hex-outline: #014245;
 }
 
 @theme inline {
@@ -16,6 +20,7 @@
   :root {
     --background: #0a0a0a;
     --foreground: #ededed;
+    --hex-outline: #f7f5f2;
   }
 }
 
@@ -23,4 +28,28 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+}
+
+/* The fill hexagon is clip-path'd to the outline hexagon's silhouette, so
+   nudging its position just reveals a different sliver of orange inside the
+   fixed outline — a small wobble instead of a generic spinner. */
+@keyframes hex-wobble {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(-2.5px, -1px);
+  }
+  50% {
+    transform: translate(-1px, 2.5px);
+  }
+  75% {
+    transform: translate(2px, 1.5px);
+  }
+}
+
+.hex-loader-fill {
+  animation: hex-wobble 1.6s ease-in-out infinite;
+  transform-origin: 16px 12px;
 }

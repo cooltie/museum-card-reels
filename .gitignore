@@ -40,6 +40,9 @@ yarn-error.log*
 /.storage
 !/public/fonts/.gitkeep
 
+# dev-only cache (DEV_CACHE=1) for iterating without spending API tokens
+/.cache
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
