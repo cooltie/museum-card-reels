@@ -1,4 +1,4 @@
-import { extract, extractFromHtml, type ArticleData } from "@extractus/article-extractor";
+import { extractFromHtml, type ArticleData } from "@extractus/article-extractor";
 
 export type ParsedSource = {
   title: string;
@@ -71,12 +71,28 @@ function extractImages(html: string, baseUrl: string): string[] {
   );
 }
 
-function toParsedSource(article: ArticleData | null, url: string): ParsedSource {
+// Below this, the Readability-style extraction is treated as having failed
+// to find the article's images (not just "this article has few photos").
+// Seen on real sites: a WordPress layout puts images in sibling/floated
+// blocks the "main content" heuristic doesn't credit as content, and
+// content.length ends up 0 or 1 even though the page has dozens.
+const MIN_CONTENT_IMAGES = 3;
+
+function toParsedSource(article: ArticleData | null, url: string, rawHtml: string): ParsedSource {
   if (!article || !article.content) {
     throw new Error("Could not extract article content from URL");
   }
 
-  const images = extractImages(article.content, url);
+  const contentImages = extractImages(article.content, url);
+  // Fall back to scanning the whole raw page — broader (picks up nav/footer
+  // noise too), but the LLM only ever assigns a candidate that actually
+  // matches a card's text, so extra irrelevant ones just go unused rather
+  // than corrupting a pick.
+  const images =
+    contentImages.length >= MIN_CONTENT_IMAGES
+      ? contentImages
+      : [...new Set([...contentImages, ...extractImages(rawHtml, url)])];
+
   if (article.image) {
     try {
       const abs = upgradeWikimediaThumb(new URL(article.image, url).toString());
@@ -93,9 +109,13 @@ function toParsedSource(article: ArticleData | null, url: string): ParsedSource 
   };
 }
 
+// Fetches the page ourselves (rather than extract(url)'s internal fetch) so
+// the raw HTML is in hand for the image fallback above, not just discarded
+// after Readability's pass over it.
 export async function parseSource(url: string): Promise<ParsedSource> {
-  const article = await extract(url);
-  return toParsedSource(article, url);
+  const res = await fetch(url);
+  const html = await res.text();
+  return parseHtml(html, url);
 }
 
 // Same extraction, from HTML already in hand — lets a caller cache the raw
@@ -103,5 +123,5 @@ export async function parseSource(url: string): Promise<ParsedSource> {
 // without re-fetching the page or a stale cached ParsedSource going stale.
 export async function parseHtml(html: string, url: string): Promise<ParsedSource> {
   const article = await extractFromHtml(html, url);
-  return toParsedSource(article, url);
+  return toParsedSource(article, url, html);
 }
