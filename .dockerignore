@@ -1,0 +1,27 @@
+.git
+node_modules
+.next
+out
+build
+coverage
+
+# env files — never bake local secrets into the image; Railway injects its
+# own env vars at runtime instead
+.env*
+
+# local rendered-card storage / dev cache (ephemeral by design)
+.storage
+.cache
+
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.DS_Store
+*.pem
+
+# personal/unrelated dirs that happen to live in this Dropbox folder — not
+# part of the app, shouldn't ship in the image
+Daily
+Refs
+.claude

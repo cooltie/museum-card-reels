@@ -46,3 +46,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# personal/unrelated dirs that happen to live in this Dropbox folder — not
+# part of the app
+/Daily
+/Refs
+/.claude
