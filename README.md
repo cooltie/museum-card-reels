@@ -23,6 +23,10 @@ cp .env.example .env   # заполнить ANTHROPIC_API_KEY
 npm run dev
 ```
 
+Чтобы не тратить токены Anthropic при итерациях по одной статье —
+`DEV_CACHE=1` в `.env` (кэш в `.cache/`, **никогда не включать на проде**).
+Рендер карточек без сети и LLM: `npm run preview:fixture`.
+
 ## Как это работает
 
 1. `POST /api/jobs` — принимает `{ url, cardCount }`, сразу возвращает
@@ -41,16 +45,73 @@ npm run dev
 
 ## Deploy на Railway
 
-1. New service → Deploy from Dockerfile (в репозитории уже есть `Dockerfile`).
-2. Env: `ANTHROPIC_API_KEY`.
-3. Подключить Volume, смонтировать на `/data/storage` (уже задан как
-   `STORAGE_DIR` в Dockerfile) — иначе рендеры теряются при рестарте
-   контейнера между запросами одного job'а.
+Прод: сервис `museum-card-reels` в проекте `splendid-courtesy`
+(https://museum-card-reels-production.up.railway.app). Сборка — по
+`Dockerfile`. Git-remote'а нет, деплой идёт прямо из локальной папки.
+
+### Первый раз
+
+```bash
+railway login
+railway link -p splendid-courtesy      # или свой проект
+railway add -s museum-card-reels       # пустой сервис
+railway up -d -s museum-card-reels     # собрать и задеплоить
+railway domain                         # публичный URL
+```
+
+Затем в Railway dashboard → сервис → **Variables** добавить
+`ANTHROPIC_API_KEY=sk-ant-...` (без кавычек). Без него генерация карточек
+не работает, статика — работает.
+
+### Обновление
+
+```bash
+railway up -d          # пересобирает и катит текущее состояние папки
+railway status         # смотреть статус деплоя
+```
+
+`railway up` уважает `.gitignore` (`.env` в образ не попадает) и
+`.dockerignore`.
+
+### Что не попадает в деплой
+
+Фильтруется в два слоя: `railway up` при загрузке исходников пропускает
+всё из `.gitignore`, а сборка образа дополнительно — всё из `.dockerignore`.
+
+| Что | Почему |
+| --- | --- |
+| `.env*` | локальные секреты (свой `ANTHROPIC_API_KEY`) не должны попасть в образ; на проде ключ задаётся в Variables |
+| `node_modules`, `.next`, `out`, `build`, `coverage` | пересобираются в Docker (`npm ci` + `npm run build`) |
+| `.git` | не нужен в образе (только `.dockerignore`) |
+| `.storage`, `.cache` | локальные рендеры и dev-кэш LLM (`DEV_CACHE`) |
+| `Daily/`, `Refs/`, `.claude/` | личные заметки, референсные фото (несколько МБ) и локальные конфиги — не часть приложения, лежат в этой Dropbox-папке случайно |
+| `*.pem`, `.DS_Store`, `*-debug.log*`, `*.tsbuildinfo` | мусор / потенциальные ключи |
+
+Если добавляешь в корень что-то личное или тяжёлое — внеси и в
+`.gitignore`, и в `.dockerignore`, иначе оно уедет на сервер.
+
+### Грабли, на которые уже наступили
+
+- **`npm ci` падает в Docker, локально всё ок** — `package-lock.json`
+  рассинхронизирован (обычно после точечного `npm install <pkg>`).
+  Лечится: `rm -rf node_modules package-lock.json && npm install`.
+- **Node ≥ 22** — `nanoid@6` его требует, поэтому в Dockerfile `node:22-slim`.
+- **502 «Application failed to respond» при рабочем процессе** — Docker
+  сам кладёт `HOSTNAME=<id контейнера>`, а Next standalone биндится на
+  `process.env.HOSTNAME`, а не на `0.0.0.0`. Поэтому в `CMD` явно заданы
+  `PORT=3000 HOSTNAME=0.0.0.0`. Не убирать. Если менять порт — менять
+  вместе с `EXPOSE` и target port домена.
+- **Volume пока не подключён.** `STORAGE_DIR=/data/storage` в Dockerfile
+  указывает на эфемерную ФС контейнера: рендеры теряются при рестарте/
+  редеплое (job'ы живут 30 минут, для MVP терпимо). Для надёжности:
+  Railway → сервис → Volumes → mount `/data/storage`.
+- Job'ы хранятся в памяти процесса — рестарт контейнера убивает все
+  активные job'ы; масштабировать на >1 реплику нельзя.
 
 ## Что дальше (не в скелете)
 
 - PDF-источники (сейчас только URL статьи)
-- Больше шаблонов карточек (сейчас: `image-full`, `image-top`, `image-bottom`, `white`)
+- Больше шаблонов карточек (сейчас: `image-full`, `image-full-top`, `image-top`, `image-bottom`, `white`)
 - Явный экран processing с progress-баром вместо одной фразы
 - Rate limiting / защита от абьюза (сервис анонимный)
 - Когда появится автопостинг в Instagram/соцсети — добавлять в подпись к посту ссылку на
