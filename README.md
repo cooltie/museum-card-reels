@@ -49,6 +49,22 @@ npm run dev
 (https://museum-card-reels-production.up.railway.app). Сборка — по
 `Dockerfile`. Git-remote'а нет, деплой идёт прямо из локальной папки.
 
+### Как это устроено
+
+`railway up` пакует текущую папку проекта (минус `.gitignore`), грузит
+на Railway, и **Railway сам собирает Docker-образ** по `Dockerfile`
+(`npm ci` → `npm run build` → лёгкий образ с Next standalone) и
+запускает контейнер. Локальный Docker не нужен. Публичный домен
+проксирует на порт 3000 контейнера.
+
+Важно: CI и GitHub нет — деплоится **текущее состояние папки**, а не
+последний коммит. Перед `railway up` проверь `git status`: незакоммиченный
+мусор (например, сломанный `package-lock.json`) уедет на сервер вместе с
+остальным.
+
+Нужен установленный и залогиненный `railway` CLI (`brew install railway`,
+`railway login`).
+
 ### Первый раз
 
 ```bash
