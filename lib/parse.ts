@@ -114,6 +114,71 @@ function extractImages(html: string, baseUrl: string): { url: string; hint: stri
 // content.length ends up 0 or 1 even though the page has dozens.
 const MIN_CONTENT_IMAGES = 3;
 
+// Page builders (Elementor, Webflow...) split an article across many widgets,
+// and Readability then returns only its best-scoring chunk — seen on a real
+// 3,700-word article where just the middle ~960 words came back, so the LLM
+// wrote cards about a fragment. This rebuilds the full body from the raw
+// page's paragraphs/headings, anchored on what Readability did find.
+type Block = { text: string; heading: boolean };
+
+function htmlBlocks(html: string): Block[] {
+  const body = html
+    .replace(/<(script|style|noscript|nav|header|footer|aside|form)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ");
+  const blocks: Block[] = [];
+  const re = /<(p|h[2-4]|li)\b[^>]*>([\s\S]*?)<\/\1>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(body))) {
+    const text = decodeEntities(m[2].replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+    if (text) blocks.push({ text, heading: m[1].toLowerCase() !== "p" && m[1].toLowerCase() !== "li" });
+  }
+  return blocks;
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ");
+const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length;
+const LONG_BLOCK = 100; // chars — real prose, not captions or link teasers
+
+function recoverFullText(rawHtml: string, extractedText: string): string | null {
+  const blocks = htmlBlocks(rawHtml);
+  const extracted = norm(extractedText);
+  const prose = blocks.filter((b) => !b.heading && b.text.length >= LONG_BLOCK);
+  const pageWords = prose.reduce((n, b) => n + wordCount(b.text), 0);
+  // Only step in when Readability clearly kept a fraction of the page's prose.
+  if (pageWords < wordCount(extractedText) * 1.6) return null;
+
+  const anchors = blocks
+    .map((b, i) => (b.text.length >= 50 && extracted.includes(norm(b.text).slice(0, 50)) ? i : -1))
+    .filter((i) => i >= 0);
+  if (!anchors.length) return null;
+
+  const accepts = (b: Block) => b.heading || b.text.length >= LONG_BLOCK;
+  let start = anchors[0];
+  let end = anchors[anchors.length - 1];
+  for (let i = start - 1, gap = 0; i >= 0 && gap <= 3; i--) {
+    if (accepts(blocks[i])) {
+      start = i;
+      gap = 0;
+    } else gap++;
+  }
+  for (let i = end + 1, gap = 0; i < blocks.length && gap <= 3; i++) {
+    if (accepts(blocks[i])) {
+      end = i;
+      gap = 0;
+    } else gap++;
+  }
+  // A heading right at either edge is the next section's / a sidebar's, not ours.
+  while (start < end && blocks[start].heading && start < anchors[0]) start++;
+  while (end > start && blocks[end].heading && end > anchors[anchors.length - 1]) end--;
+
+  const text = blocks
+    .slice(start, end + 1)
+    .filter((b) => b.heading || b.text.length >= 40)
+    .map((b) => b.text)
+    .join("\n\n");
+  return wordCount(text) > wordCount(extractedText) * 1.3 ? text : null;
+}
+
 function toParsedSource(article: ArticleData | null, url: string, rawHtml: string): ParsedSource {
   if (!article || !article.content) {
     throw new Error("Could not extract article content from URL");
@@ -142,9 +207,10 @@ function toParsedSource(article: ArticleData | null, url: string, rawHtml: strin
     }
   }
 
+  const extractedText = htmlToText(article.content);
   return {
     title: article.title ?? url,
-    text: htmlToText(article.content),
+    text: recoverFullText(rawHtml, extractedText) ?? extractedText,
     images,
     imageHints,
   };

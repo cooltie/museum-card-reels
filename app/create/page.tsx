@@ -1,14 +1,43 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { DEFAULT_CARDS, MAX_CARDS, MIN_CARDS } from "@/lib/card-count";
 import { useRouter } from "next/navigation";
 
 export default function CreatePage() {
   const router = useRouter();
   const [url, setUrl] = useState("");
-  const [cardCount, setCardCount] = useState(7);
+  const [cardCount, setCardCount] = useState(DEFAULT_CARDS);
+  // Once the user moves the slider themselves, stop overriding it with the
+  // length-based suggestion.
+  const [touched, setTouched] = useState(false);
+  const [hint, setHint] = useState<{ words: number; suggested: number } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setHint(null);
+    if (!/^https?:\/\/\S+\.\S+/i.test(url)) return;
+    const ctrl = new AbortController();
+    const t = setTimeout(async () => {
+      const res = await fetch("/api/peek", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+        signal: ctrl.signal,
+      }).catch(() => null);
+      if (!res?.ok) return;
+      const data: { words: number; suggested: number } = await res.json();
+      setHint(data);
+      if (!touched) setCardCount(data.suggested);
+    }, 700);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
+    // `touched` deliberately not a dependency: moving the slider must not re-fetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -37,13 +66,21 @@ export default function CreatePage() {
           <b className="go-bignum">{cardCount}</b>
           <input
             type="range"
-            min={5}
-            max={12}
+            min={MIN_CARDS}
+            max={MAX_CARDS}
             value={cardCount}
-            onChange={(e) => setCardCount(Number(e.target.value))}
-            style={{ "--p": `${((cardCount - 5) / 7) * 100}%` } as React.CSSProperties}
+            onChange={(e) => {
+              setTouched(true);
+              setCardCount(Number(e.target.value));
+            }}
+            style={{ "--p": `${((cardCount - MIN_CARDS) / (MAX_CARDS - MIN_CARDS)) * 100}%` } as React.CSSProperties}
             className="go-range"
           />
+          {hint && (
+            <span className="go-note">
+              ≈{hint.words.toLocaleString("en-US")} words — suggested: {hint.suggested}
+            </span>
+          )}
         </label>
 
         <label className="flex flex-col gap-3">

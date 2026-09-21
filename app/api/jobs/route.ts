@@ -4,6 +4,7 @@ import { createJob, getJob, updateJob } from "@/lib/store";
 import { parseSource, parseHtml } from "@/lib/parse";
 import { planCards, type PlanResult } from "@/lib/llm";
 import { fetchImage, getImageMeta } from "@/lib/images";
+import { MAX_CARDS, MIN_CARDS } from "@/lib/card-count";
 import { DEV_CACHE_ENABLED, readCache, writeCache } from "@/lib/cache";
 import type { Card, CardTemplate, Job } from "@/lib/types";
 
@@ -52,8 +53,8 @@ export async function POST(req: NextRequest) {
   // the same article always lands on the same cache key regardless of how
   // the link was pasted in.
   const sourceUrl = new URL(rawUrl).toString();
-  if (!Number.isInteger(cardCount) || cardCount < 5 || cardCount > 12) {
-    return NextResponse.json({ error: "cardCount must be 5-12" }, { status: 400 });
+  if (!Number.isInteger(cardCount) || cardCount < MIN_CARDS || cardCount > MAX_CARDS) {
+    return NextResponse.json({ error: `cardCount must be ${MIN_CARDS}-${MAX_CARDS}` }, { status: 400 });
   }
 
   const job: Job = {
