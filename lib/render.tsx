@@ -92,11 +92,7 @@ function decodeSourceUrl(url: string): string {
   }
 }
 
-export async function renderCard(
-  card: Card,
-  sourceUrl: string,
-  totalCards: number
-): Promise<Buffer> {
+export async function renderCard(card: Card, sourceUrl: string): Promise<Buffer> {
   const sourceLabel = decodeSourceUrl(sourceUrl);
   const rendered = card.imageUrl ? await loadRenderImage(card.imageUrl) : null;
   const imageDataUri = rendered?.dataUri ?? null;
@@ -122,7 +118,7 @@ export async function renderCard(
         display: "flex",
         flexDirection: "column",
         // Bottom padding always clears the absolutely-positioned footer
-        // (source label / page count) — long text must never run into it.
+        // (source label) — long text must never run into it.
         padding: isBand ? "48px 64px 96px 64px" : "72px 64px 140px 64px",
       }}
     >
@@ -267,7 +263,6 @@ export async function renderCard(
         }}
       >
         {footerChip(sourceLabel)}
-        {footerChip(`${card.index + 1}/${totalCards}`)}
       </div>
     </div>
   );

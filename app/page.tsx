@@ -2,23 +2,19 @@ import Link from "next/link";
 
 export default function Home() {
   return (
-    <main className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
+    <main className="flex flex-1 flex-col items-center justify-center px-5 py-16 text-center">
       <div className="mx-auto flex max-w-sm flex-col items-center gap-6">
-        <h1 className="text-3xl font-bold tracking-tight">
-          Article → cards
-        </h1>
-        <p className="text-base text-gray-600">
+        <h1 className="go-h1 go-h1-hero">Article → cards</h1>
+        <p className="go-lead">
           Paste a link to a museum or exhibit article — get a carousel-ready
           set of cards, ready to download.
         </p>
-        <p className="text-sm text-gray-400">
+        <p className="go-note">
           Cards are kept only until you download them and are deleted
-          automatically — we don&apos;t store anything long-term.
+          automatically after 30 minutes — we don&apos;t store anything
+          long-term.
         </p>
-        <Link
-          href="/create"
-          className="mt-2 w-full rounded-full bg-black px-8 py-4 text-base font-semibold text-white active:scale-[0.98]"
-        >
+        <Link href="/create" className="go-btn mt-2 w-full">
           Create cards
         </Link>
       </div>

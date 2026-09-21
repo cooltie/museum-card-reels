@@ -19,7 +19,7 @@ async function main() {
   const cards = job.cards.slice().sort((a: Card, b: Card) => a.index - b.index);
 
   for (const card of cards) {
-    const png = await renderCard(card, job.sourceUrl, cards.length);
+    const png = await renderCard(card, job.sourceUrl);
     const file = path.join(outDir, `card-${card.index + 1}-${card.template}.png`);
     fs.writeFileSync(file, png);
     console.log("wrote", file);

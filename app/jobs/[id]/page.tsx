@@ -98,9 +98,9 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
   if (notFound) {
     return (
       <Centered>
-        <p className="text-lg font-medium">This job wasn&apos;t found — it may have expired.</p>
-        <p className="mt-1 text-sm text-gray-500">Jobs are deleted 30 minutes after creation.</p>
-        <a href="/create" className="mt-6 rounded-full bg-black px-6 py-3 text-sm font-semibold text-white">
+        <p className="go-lead">This job wasn&apos;t found — it may have expired.</p>
+        <p className="go-note mt-1">Jobs are deleted 30 minutes after creation.</p>
+        <a href="/create" className="go-btn mt-6">
           Start a new one
         </a>
       </Centered>
@@ -111,23 +111,23 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
     return (
       <Centered>
         <HexLoader />
-        Loading…
+        <p className="go-lead">Loading…</p>
       </Centered>
     );
   }
 
   if (job.status === "error") {
-    return <Centered>Error: {job.error}</Centered>;
+    return <Centered><p className="go-lead">Error: {job.error}</p></Centered>;
   }
 
   if (job.status === "parsing" || job.status === "processing") {
     return (
       <Centered>
         <HexLoader />
-        <p className="text-lg font-medium">
+        <p className="go-lead">
           {job.status === "parsing" ? "Reading the article…" : "Putting the cards together…"}
         </p>
-        <p className="mt-2 text-sm text-gray-500">This takes about a minute.</p>
+        <p className="go-note mt-2">This takes about a minute.</p>
       </Centered>
     );
   }
@@ -136,7 +136,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
     return (
       <Centered>
         <HexLoader />
-        Rendering images…
+        <p className="go-lead">Rendering images…</p>
       </Centered>
     );
   }
@@ -144,17 +144,17 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
   if (job.status === "done") {
     const sorted = job.cards.slice().sort((a, b) => a.index - b.index);
     return (
-      <main className="flex flex-1 flex-col px-6 py-10">
+      <main className="flex flex-1 flex-col px-5 py-10">
         <div className="mx-auto w-full max-w-sm">
           <div className="mb-6 flex items-center justify-between">
-            <h1 className="text-2xl font-bold">Done</h1>
+            <h1 className="go-h1">Done</h1>
             <button
               onClick={() => {
                 setZipping(true);
                 downloadAllZipped(sorted).finally(() => setZipping(false));
               }}
               disabled={zipping}
-              className="rounded-full bg-black px-5 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              className="go-btn go-btn-sm"
             >
               {zipping ? "Zipping…" : "Download all"}
             </button>
@@ -162,7 +162,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
           <div className="grid grid-cols-2 gap-3">
             {sorted
               .map((card) => (
-                <div key={card.id} className="relative overflow-hidden rounded-lg border border-gray-200">
+                <div key={card.id} className="relative overflow-hidden">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={card.renderUrl ?? ""}
@@ -173,7 +173,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
                     href={card.renderUrl ?? "#"}
                     download={`card-${card.index + 1}.png`}
                     aria-label={`Download card ${card.index + 1}`}
-                    className="absolute bottom-2 right-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur"
+                    className="absolute bottom-2 right-2 flex h-9 w-9 items-center justify-center rounded-full bg-black text-white"
                   >
                     <DownloadIcon />
                   </a>
@@ -191,10 +191,17 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
   const card = sortedCards[activeIndex];
 
   return (
-    <main className="flex flex-1 flex-col gap-6 px-6 py-8 lg:flex-row lg:items-start lg:justify-center lg:gap-10">
+    <main className="flex flex-1 flex-col gap-6 px-5 py-8 lg:flex-row lg:items-start lg:justify-center lg:gap-10">
       <div className="lg:w-52 lg:flex-shrink-0">
-        <h1 className="text-2xl font-bold">Review your cards</h1>
-        <p className="mt-1 text-sm text-gray-500">{job.sourceTitle}</p>
+        <h1 className="go-h1">Review your cards</h1>
+        <a
+          href={job.sourceUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="go-link mt-1 block break-all text-sm"
+        >
+          {decodeSourceUrl(job.sourceUrl)}
+        </a>
       </div>
 
       <div className="flex flex-col items-center gap-3">
@@ -203,36 +210,35 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
             onClick={() => setReviewIndex((i) => Math.max(0, i - 1))}
             disabled={activeIndex === 0}
             aria-label="Previous card"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-gray-300 disabled:opacity-30"
+            className="go-round"
           >
             <ArrowIcon direction="left" />
           </button>
-          <p className="text-xs font-medium text-gray-400">
+          <p className="go-note">
             Card {activeIndex + 1} of {sortedCards.length}
           </p>
           <button
             onClick={() => setReviewIndex((i) => Math.min(sortedCards.length - 1, i + 1))}
             disabled={activeIndex === sortedCards.length - 1}
             aria-label="Next card"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-gray-300 disabled:opacity-30"
+            className="go-round"
           >
             <ArrowIcon direction="right" />
           </button>
         </div>
 
-        <div className="aspect-[4/5] h-[65vh] max-w-full overflow-hidden rounded-xl border border-gray-200">
+        <div className="go-cardframe aspect-[4/5] h-[65vh] max-w-full">
           <CardPreview
             card={card}
             sourceUrl={job.sourceUrl}
-            pageLabel={`${activeIndex + 1}/${sortedCards.length}`}
             onTextChange={(text) => updateCard(card.id, { text })}
           />
         </div>
       </div>
 
-      <div className="flex flex-col gap-4 lg:w-56 lg:flex-shrink-0">
+      <div className="go-plate flex flex-col gap-4 lg:w-60 lg:flex-shrink-0">
         <div className="flex flex-col gap-1">
-          <span className="text-xs text-gray-500">Layout</span>
+          <span className="go-label">Layout</span>
           <div className="flex flex-wrap gap-2">
             {(
               [
@@ -252,9 +258,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
                   aria-label={label}
                   aria-pressed={card.template === value}
                   title={label}
-                  className={`flex h-10 w-10 items-center justify-center rounded-md border ${
-                    card.template === value ? "border-black" : "border-gray-200"
-                  }`}
+                  className="go-tile h-[52px] w-[52px]"
                 >
                   <LayoutIcon variant={value} />
                 </button>
@@ -263,7 +267,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
         </div>
 
         <div className="flex flex-col gap-1">
-          <span className="text-xs text-gray-500">Image</span>
+          <span className="go-label">Image</span>
           <div className="grid grid-cols-4 gap-2">
             {job.availableImages.map((url) => (
               <button
@@ -275,9 +279,8 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
                   })
                 }
                 aria-label="Use this image"
-                className={`aspect-square overflow-hidden rounded-md border ${
-                  card.imageUrl === url ? "border-black" : "border-gray-200"
-                }`}
+                aria-pressed={card.imageUrl === url}
+                className="go-tile go-tile-img aspect-square"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={url} alt="" className="h-full w-full object-cover" />
@@ -286,7 +289,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
 
             <label
               aria-label="Upload an image"
-              className={`flex aspect-square cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border border-dashed border-gray-300 text-[10px] text-gray-500 ${
+              className={`go-label flex aspect-square cursor-pointer flex-col items-center justify-center gap-0.5 bg-white/60 text-[10px] ${
                 uploading ? "opacity-50" : ""
               }`}
             >
@@ -305,22 +308,24 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
               />
             </label>
           </div>
-          {uploadError && <p className="text-xs text-red-600">{uploadError}</p>}
-          <p className="text-[10px] text-gray-400">JPEG/PNG/WebP/GIF, up to 10MB</p>
+          {uploadError && <p className="text-xs text-terracotta">{uploadError}</p>}
+          <p className="text-[10px] text-indigo">JPEG/PNG/WebP/GIF, up to 10MB</p>
         </div>
 
-        <label className="flex items-center justify-between text-xs text-gray-500">
+        <label className="go-note flex items-center justify-between">
           Text color
           <input
             type="color"
+            className="go-color"
             value={card.textColor}
             onChange={(e) => updateCard(card.id, { textColor: e.target.value })}
           />
         </label>
-        <label className="flex items-center justify-between text-xs text-gray-500">
+        <label className="go-note flex items-center justify-between">
           {card.template === "image-full" ? "Caption background" : "Background"}
           <input
             type="color"
+            className="go-color"
             value={card.bgColor}
             onChange={(e) => updateCard(card.id, { bgColor: e.target.value })}
           />
@@ -329,9 +334,9 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
         <button
           onClick={approve}
           disabled={approving}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-black px-8 py-4 text-base font-semibold text-white disabled:opacity-50"
+          className="go-btn mt-4 w-full"
         >
-          {approving && <HexLoader size={20} outline="#f7f5f2" className="" />}
+          {approving && <HexLoader size={20} outline="#ffffff" className="" />}
           {approving ? "Generating…" : "Approve & generate"}
         </button>
       </div>
@@ -389,12 +394,10 @@ function AutoTextarea({
 function CardPreview({
   card,
   sourceUrl,
-  pageLabel,
   onTextChange,
 }: {
   card: Card;
   sourceUrl: string;
-  pageLabel: string;
   onTextChange: (text: string) => void;
 }) {
   const hasImage = card.template !== "white" && !!card.imageUrl;
@@ -438,12 +441,6 @@ function CardPreview({
         style={{ backgroundColor: card.bgColor, color: card.textColor }}
       >
         {sourceLabel}
-      </div>
-      <div
-        className="shrink-0 rounded-md px-2 py-1 text-[11px] opacity-85"
-        style={{ backgroundColor: card.bgColor, color: card.textColor }}
-      >
-        {pageLabel}
       </div>
     </div>
   );
@@ -528,7 +525,7 @@ function CardPreview({
 // outline's silhouette, so nudging its position (see .hex-loader-fill in
 // globals.css) just reveals a different sliver inside a fixed outline —
 // a small wobble standing in for a generic spinner.
-function HexLoader({ size = 64, outline = "var(--hex-outline)", className = "mb-4" }: { size?: number; outline?: string; className?: string }) {
+function HexLoader({ size = 64, outline = "var(--go-indigo)", className = "mb-4" }: { size?: number; outline?: string; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 26 24" className={className}>
       <defs>
@@ -538,54 +535,37 @@ function HexLoader({ size = 64, outline = "var(--hex-outline)", className = "mb-
       </defs>
       <polygon
         points="16,2 25,7 25,17 16,22 7,17 7,7"
-        fill="var(--hex-accent)"
+        fill="var(--go-terracotta)"
         clipPath="url(#hexLoaderClip)"
         className="hex-loader-fill"
       />
-      <polygon points="10,2 19,7 19,17 10,22 1,17 1,7" fill="none" stroke={outline} strokeWidth="1.6" />
+      <polygon points="10,2 19,7 19,17 10,22 1,17 1,7" fill="none" stroke={outline} strokeWidth="2" />
     </svg>
   );
 }
 
 function LayoutIcon({ variant }: { variant: CardTemplate }) {
-  const imageRect =
-    variant === "image-full" || variant === "image-full-top" ? (
-      <rect x="2" y="2" width="20" height="20" rx="2" fill="currentColor" opacity="0.25" />
-    ) : variant === "image-top" ? (
-      <rect x="2" y="2" width="20" height="11" rx="1" fill="currentColor" opacity="0.25" />
-    ) : variant === "image-bottom" ? (
-      <rect x="2" y="11" width="20" height="11" rx="1" fill="currentColor" opacity="0.25" />
-    ) : null;
-
-  const textLines =
-    variant === "image-full" || variant === "image-top" ? (
-      <>
-        <path d="M5 16h9" strokeLinecap="round" />
-        <path d="M5 19h6" strokeLinecap="round" />
-      </>
-    ) : variant === "image-full-top" ? (
-      <>
-        <path d="M5 5h9" strokeLinecap="round" />
-        <path d="M5 8h6" strokeLinecap="round" />
-      </>
-    ) : variant === "image-bottom" ? (
-      <>
-        <path d="M5 5h9" strokeLinecap="round" />
-        <path d="M5 8h6" strokeLinecap="round" />
-      </>
-    ) : (
-      <>
-        <path d="M5 9h14" strokeLinecap="round" />
-        <path d="M5 12h14" strokeLinecap="round" />
-        <path d="M5 15h9" strokeLinecap="round" />
-      </>
-    );
+  const shape = {
+    "image-full": <rect x="5" y="14" width="14" height="5" rx="2.5" />,
+    "image-full-top": <rect x="5" y="5" width="14" height="5" rx="2.5" />,
+    "image-top": <path d="M3 13h18M7 17h10" />,
+    "image-bottom": <path d="M3 11h18M7 7h10" />,
+    white: <path d="M7 8h10M7 12h10M7 16h6" />,
+  }[variant];
 
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-      <rect x="2" y="2" width="20" height="20" rx="2" opacity="0.6" />
-      {imageRect}
-      {textLines}
+    <svg
+      width="34"
+      height="34"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="2" y="2" width="20" height="20" />
+      {shape}
     </svg>
   );
 }

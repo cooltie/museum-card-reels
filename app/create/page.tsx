@@ -30,43 +30,37 @@ export default function CreatePage() {
   }
 
   return (
-    <main className="flex flex-1 flex-col px-6 py-10">
+    <main className="flex flex-1 flex-col px-5 py-10">
       <form onSubmit={handleSubmit} className="mx-auto flex w-full max-w-sm flex-col gap-6">
-        <h1 className="text-2xl font-bold">New cards</h1>
-
-        <label className="flex flex-col gap-2">
-          <span className="text-sm font-medium text-gray-700">
-            Number of cards: {cardCount}
-          </span>
+        <label className="flex flex-col gap-3">
+          <span className="go-label">Number of cards :</span>
+          <b className="go-bignum">{cardCount}</b>
           <input
             type="range"
             min={5}
             max={10}
             value={cardCount}
             onChange={(e) => setCardCount(Number(e.target.value))}
-            className="w-full"
+            style={{ "--p": `${((cardCount - 5) / 5) * 100}%` } as React.CSSProperties}
+            className="go-range"
           />
         </label>
 
-        <label className="flex flex-col gap-2">
-          <span className="text-sm font-medium text-gray-700">Article link</span>
+        <label className="flex flex-col gap-3">
+          <span className="go-label">Article link</span>
           <input
             type="url"
             required
             placeholder="https://..."
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            className="rounded-lg border border-gray-300 px-4 py-3 text-base"
+            className="go-input"
           />
         </label>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p className="text-[15px] text-terracotta">{error}</p>}
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full rounded-full bg-black px-8 py-4 text-base font-semibold text-white disabled:opacity-50"
-        >
+        <button type="submit" disabled={loading} className="go-btn w-full">
           {loading ? "Starting…" : "Generate"}
         </button>
       </form>

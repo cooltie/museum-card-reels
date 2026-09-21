@@ -1,38 +1,276 @@
 @import "tailwindcss";
 
+/* Good Operations design system — tokens (goodoperations.work).
+   Futura PT is loaded from the site's own CDN; Jost (next/font) is the
+   open-source fallback. Swap the src urls for local files if licensing needs it. */
+@font-face {
+  font-family: "Futura PT Bold";
+  src: url("https://framerusercontent.com/assets/sj3soYPCyChgcholyybNnaLpwT4.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Futura PT Demi";
+  src: url("https://framerusercontent.com/assets/oioFiKisDlblQNOdl1sw3VqhA0.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Futura PT Book";
+  src: url("https://framerusercontent.com/assets/R1Ozsx9RFK18GUeEhnzKK3nux0.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-  /* Brand hexagon mark (design_handoff_mau_design_system favicons) —
-     same orange fill in both themes, outline flips for contrast. */
-  --hex-accent: #e35336;
-  --hex-outline: #014245;
+  --go-ink: #000000;
+  --go-paper: #ffffff;
+  --go-indigo: #545e8f;
+  --go-indigo-600: oklch(45% 0.072 279);
+  --go-terracotta: #d16254;
+  --go-plate: rgba(237, 237, 237, 0.85);
+  --go-track: #ededed;
+
+  --font-display: "Futura PT Bold", var(--font-jost), "Jost", sans-serif;
+  --font-heading: "Futura PT Demi", var(--font-jost), "Jost", sans-serif;
+  --font-body: "Futura PT Book", var(--font-jost), "Jost", sans-serif;
+
+  --background: var(--go-paper);
+  --foreground: var(--go-ink);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-    --hex-outline: #f7f5f2;
-  }
+  --color-indigo: var(--go-indigo);
+  --color-terracotta: var(--go-terracotta);
+  --font-sans: var(--font-body);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.4;
 }
 
-/* The fill hexagon is clip-path'd to the outline hexagon's silhouette, so
-   nudging its position just reveals a different sliver of orange inside the
-   fixed outline — a small wobble instead of a generic spinner. */
+/* ---------- typography ---------- */
+.go-h1 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 30px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+.go-h1-hero {
+  font-size: 42px;
+  color: var(--go-indigo);
+}
+.go-label {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.go-bignum {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 54px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.go-lead {
+  font-size: 18px;
+}
+.go-note {
+  font-size: 15px;
+  color: var(--go-indigo);
+}
+.go-link {
+  color: var(--go-terracotta);
+  transition: color 120ms ease;
+}
+.go-link:hover {
+  color: var(--go-indigo);
+}
+
+/* ---------- header ---------- */
+.go-header {
+  border-bottom: 3px solid var(--go-ink);
+  padding: 24px 20px 16px;
+}
+.go-logo {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 0.9;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+
+/* ---------- buttons: flat pills with a trailing arrow ---------- */
+.go-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 0;
+  border-radius: 30px;
+  background: var(--go-indigo);
+  color: var(--go-paper);
+  padding: 13px 27px;
+  font-family: var(--font-body);
+  font-size: 18px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.go-btn::after {
+  content: "→";
+}
+.go-btn:hover:not(:disabled) {
+  background: var(--go-indigo-600);
+}
+.go-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.go-btn-sm {
+  padding: 9px 20px;
+  font-size: 15px;
+}
+.go-btn-noarrow::after {
+  content: none;
+}
+
+/* ---------- form controls ---------- */
+.go-input {
+  width: 100%;
+  border: 0;
+  border-bottom: 2px solid var(--go-ink);
+  border-radius: 0;
+  background: none;
+  padding: 10px 0;
+  font-family: var(--font-body);
+  font-size: 18px;
+}
+.go-input:focus-visible,
+.go-btn:focus-visible,
+.go-tile:focus-visible,
+.go-round:focus-visible {
+  outline: 2px solid var(--go-indigo);
+  outline-offset: 2px;
+}
+
+/* flat slider: opaque bar, no raised knob */
+.go-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+.go-range::-webkit-slider-runnable-track {
+  height: 8px;
+  background: linear-gradient(to right, var(--go-indigo) var(--p, 40%), var(--go-track) var(--p, 40%));
+}
+.go-range::-moz-range-track {
+  height: 8px;
+  background: var(--go-track);
+}
+.go-range::-moz-range-progress {
+  height: 8px;
+  background: var(--go-indigo);
+}
+.go-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 6px;
+  height: 24px;
+  margin-top: -8px;
+  background: var(--go-ink);
+  border: 0;
+  border-radius: 0;
+}
+.go-range::-moz-range-thumb {
+  width: 6px;
+  height: 24px;
+  background: var(--go-ink);
+  border: 0;
+  border-radius: 0;
+}
+
+.go-color {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 44px;
+  height: 28px;
+  padding: 0;
+  border: 2px solid var(--go-ink);
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+}
+.go-color::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.go-color::-webkit-color-swatch {
+  border: 0;
+  border-radius: 0;
+}
+.go-color::-moz-color-swatch {
+  border: 0;
+}
+
+/* ---------- review screen ---------- */
+.go-plate {
+  background: var(--go-plate);
+  padding: 20px;
+}
+.go-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--go-ink);
+  overflow: hidden;
+}
+.go-tile[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 3px var(--go-indigo);
+}
+.go-tile-img[aria-pressed="true"] {
+  outline: 3px solid var(--go-indigo);
+  outline-offset: -3px;
+}
+.go-round {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 30px;
+  background: none;
+  color: var(--go-ink);
+  box-shadow: inset 0 0 0 2px var(--go-ink);
+}
+.go-round:disabled {
+  opacity: 0.3;
+}
+.go-cardframe {
+  outline: 2px solid var(--go-ink);
+  overflow: hidden;
+}
+
+/* Brand hexagon loader: the fill is clip-path'd to the outline's silhouette,
+   so nudging it reveals a different sliver inside the fixed frame. */
 @keyframes hex-wobble {
   0%,
   100% {
