@@ -331,24 +331,16 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
           <p className="text-[10px] text-indigo">JPEG/PNG/WebP/GIF, up to 10MB</p>
         </div>
 
-        <label className="go-note flex items-center justify-between">
-          Text color
-          <input
-            type="color"
-            className="go-color"
-            value={card.textColor}
-            onChange={(e) => updateCard(card.id, { textColor: e.target.value })}
-          />
-        </label>
-        <label className="go-note flex items-center justify-between">
-          {card.template === "image-full" ? "Caption background" : "Background"}
-          <input
-            type="color"
-            className="go-color"
-            value={card.bgColor}
-            onChange={(e) => updateCard(card.id, { bgColor: e.target.value })}
-          />
-        </label>
+        <ColorField
+          label="Text color"
+          value={card.textColor}
+          onChange={(textColor) => updateCard(card.id, { textColor })}
+        />
+        <ColorField
+          label={card.template === "image-full" ? "Caption background" : "Background"}
+          value={card.bgColor}
+          onChange={(bgColor) => updateCard(card.id, { bgColor })}
+        />
 
         <button
           onClick={approve}
@@ -644,6 +636,55 @@ function DownloadIcon() {
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
       <path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
+  );
+}
+
+// The native color input's popup is drawn by the OS/browser and can't be
+// styled (on Android it's a dark 8-swatch dialog), so a HEX field sits beside
+// it: type or paste an exact color, or use the swatch for a quick pick.
+function ColorField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (hex: string) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+
+  function commit(raw: string) {
+    let v = raw.trim().replace(/^#?/, "#").toLowerCase();
+    if (/^#[0-9a-f]{3}$/.test(v)) v = `#${v[1]}${v[1]}${v[2]}${v[2]}${v[3]}${v[3]}`;
+    if (/^#[0-9a-f]{6}$/.test(v)) onChange(v);
+    setDraft(null); // invalid input snaps back to the current color
+  }
+
+  return (
+    <div className="go-note flex items-center justify-between gap-3">
+      {label}
+      <div className="flex items-center gap-2">
+        <input
+          type="text"
+          inputMode="text"
+          aria-label={`${label} (HEX)`}
+          maxLength={7}
+          spellCheck={false}
+          value={draft ?? value}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={(e) => commit(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && commit(e.currentTarget.value)}
+          className="go-input !w-[84px] !py-1 text-center !text-[15px] uppercase"
+        />
+        <input
+          type="color"
+          aria-label={label}
+          className="go-color"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </div>
+    </div>
   );
 }
 
