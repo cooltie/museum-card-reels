@@ -88,13 +88,14 @@ async function runPipeline(jobId: string) {
     : await parseSource(job.sourceUrl);
   updateJob(jobId, { sourceTitle: parsed.title, status: "processing" });
 
-  const planKey = `${job.sourceUrl}::${job.cardCount}`;
+  const planKey = `${job.sourceUrl}::${job.cardCount}::hints1`;
   let result = DEV_CACHE_ENABLED ? readCache<PlanResult>("plan", planKey) : null;
   if (!result) {
     result = await planCards({
       title: parsed.title,
       text: parsed.text,
       images: parsed.images,
+      imageHints: parsed.imageHints,
       cardCount: job.cardCount,
     });
     if (DEV_CACHE_ENABLED) writeCache("plan", planKey, result);

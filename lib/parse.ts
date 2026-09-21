@@ -4,6 +4,10 @@ export type ParsedSource = {
   title: string;
   text: string;
   images: string[];
+  // Best-effort description per image url (alt/title text, else a readable
+  // filename) — lets the LLM match a photo to a card by meaning, not just by
+  // what it can see in a downscaled preview.
+  imageHints: Record<string, string>;
 };
 
 // Strips tags, keeping paragraph breaks so the LLM sees natural chunks.
@@ -44,30 +48,62 @@ function upgradeWikimediaThumb(url: string): string | null {
   return `https://commons.wikimedia.org/wiki/Special:FilePath/${filename}?width=${TARGET_THUMB_WIDTH}`;
 }
 
-function extractImages(html: string, baseUrl: string): string[] {
-  const urls: string[] = [];
-  const re = /<img[^>]+src=["']([^"']+)["']/gi;
+function attr(tag: string, name: string): string | null {
+  const m = tag.match(new RegExp(`\\b${name}=(?:"([^"]*)"|'([^']*)')`, "i"));
+  return (m?.[1] ?? m?.[2] ?? "").trim() || null;
+}
+
+function decodeEntities(s: string): string {
+  return s
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;|&apos;/g, "'")
+    .replace(/&nbsp;/g, " ");
+}
+
+// "Szperagoodbye-1.jpg" -> "Szperagoodbye 1": file names on curated sites
+// (museums, archives) are often the only caption an image has.
+function hintFromFilename(url: string): string | null {
+  try {
+    const last = decodeURIComponent(new URL(url).pathname.split("/").pop() ?? "");
+    const base = last.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ").trim();
+    return /[a-z\u0400-\u04ff]{3}/i.test(base) && !/^[0-9a-f\s]+$/i.test(base) ? base : null;
+  } catch {
+    return null;
+  }
+}
+
+function extractImages(html: string, baseUrl: string): { url: string; hint: string | null }[] {
+  const found = new Map<string, string | null>();
+  const re = /<img\b[^>]*>/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(html))) {
-    urls.push(m[1]);
+    const src = attr(m[0], "src");
+    if (!src) continue;
+    const text = [attr(m[0], "alt"), attr(m[0], "title")].filter(Boolean);
+    const hint = text.length ? decodeEntities([...new Set(text)].join(" — ")) : null;
+    if (!found.has(src) || (!found.get(src) && hint)) found.set(src, hint);
   }
   return (
-    [...new Set(urls)]
+    [...found]
       // resolve relative / protocol-relative srcs (e.g. Wikipedia's "//upload...")
       // against the article URL, since Claude's image fetcher needs absolute URLs
-      .map((u) => {
+      .map(([u, hint]) => {
         try {
-          return new URL(u, baseUrl).toString();
+          return { url: new URL(u, baseUrl).toString(), hint };
         } catch {
           return null;
         }
       })
-      .filter((u): u is string => u !== null)
+      .filter((x): x is { url: string; hint: string | null } => x !== null)
       // drop obvious icons/tracking pixels and formats Claude vision won't accept
-      .filter((u) => !/icon|logo|sprite|pixel|1x1/i.test(u))
-      .filter((u) => !/\.svg(\?|$)/i.test(u))
-      .map(upgradeWikimediaThumb)
-      .filter((u): u is string => u !== null)
+      .filter(({ url }) => !/icon|logo|sprite|pixel|1x1/i.test(url))
+      .filter(({ url }) => !/\.svg(\?|$)/i.test(url))
+      .map(({ url, hint }) => {
+        const upgraded = upgradeWikimediaThumb(url);
+        return upgraded ? { url: upgraded, hint: hint ?? hintFromFilename(upgraded) ?? hintFromFilename(url) } : null;
+      })
+      .filter((x): x is { url: string; hint: string | null } => x !== null)
   );
 }
 
@@ -88,10 +124,14 @@ function toParsedSource(article: ArticleData | null, url: string, rawHtml: strin
   // noise too), but the LLM only ever assigns a candidate that actually
   // matches a card's text, so extra irrelevant ones just go unused rather
   // than corrupting a pick.
-  const images =
-    contentImages.length >= MIN_CONTENT_IMAGES
-      ? contentImages
-      : [...new Set([...contentImages, ...extractImages(rawHtml, url)])];
+  const all =
+    contentImages.length >= MIN_CONTENT_IMAGES ? contentImages : [...contentImages, ...extractImages(rawHtml, url)];
+  const imageHints: Record<string, string> = {};
+  const images: string[] = [];
+  for (const { url: u, hint } of all) {
+    if (hint && !imageHints[u]) imageHints[u] = hint;
+    if (!images.includes(u)) images.push(u);
+  }
 
   if (article.image) {
     try {
@@ -106,6 +146,7 @@ function toParsedSource(article: ArticleData | null, url: string, rawHtml: strin
     title: article.title ?? url,
     text: htmlToText(article.content),
     images,
+    imageHints,
   };
 }
 

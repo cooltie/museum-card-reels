@@ -15,7 +15,7 @@ Rules:
 - Produce exactly the requested number of cards.
 - Each card's text is a rewritten (not copy-pasted) paraphrase of one part of the article — 1-3 short sentences, readable on a phone in under 4 seconds.
 - Cards must read as a sequence with a clear beginning, middle, and end, covering the article in order.
-- You are given a numbered list of candidate images as image content blocks, in the same order as their index. Assign each card the single best-matching image index, or null if none fit. Don't reuse an image on more than one card unless there are more cards than usable images. If more images are usable than cards need, pick the best-matching ones for the story and drop the rest.
+- You are given a numbered list of candidate images as image content blocks, in the same order as their index; some have a caption/alt text from the article — use it together with what you see to match photos to the story. Assign each card the single best-matching image index, or null if none fit. Don't reuse an image on more than one card unless there are more cards than usable images. If more images are usable than cards need, pick the best-matching ones for the story and drop the rest.
 - Respond by calling the emit_cards tool only. No prose.`;
 
 export type PlanResult = {
@@ -30,9 +30,10 @@ export async function planCards(params: {
   title: string;
   text: string;
   images: string[];
+  imageHints?: Record<string, string>;
   cardCount: number;
 }): Promise<PlanResult> {
-  const { title, text, images, cardCount } = params;
+  const { title, text, images, imageHints = {}, cardCount } = params;
 
   // We fetch bytes ourselves (some hosts, e.g. Wikimedia, block Anthropic's
   // own URL fetcher). Small images aren't dropped here — they're still
@@ -59,7 +60,10 @@ export async function planCards(params: {
   const previews = await Promise.all(candidates.map((img) => toPreviewJpeg(img.data)));
 
   const imageBlocks = previews.flatMap((preview, i) => [
-    { type: "text" as const, text: `Image #${i}:` },
+    {
+      type: "text" as const,
+      text: `Image #${i}${imageHints[candidates[i].url] ? ` (caption/alt: ${imageHints[candidates[i].url]})` : ""}:`,
+    },
     {
       type: "image" as const,
       source: {
