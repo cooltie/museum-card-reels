@@ -255,7 +255,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
         </div>
       </div>
 
-      <div className="go-plate flex flex-col gap-4 lg:w-60 lg:flex-shrink-0">
+      <div className="go-plate flex flex-col gap-4 lg:w-72 lg:flex-shrink-0">
         <div className="flex flex-col gap-1">
           <span className="go-label">Layout</span>
           <div className="flex flex-wrap gap-2">
@@ -662,7 +662,7 @@ function ColorField({
 
   return (
     <div className="go-note flex items-center justify-between gap-3">
-      {label}
+      <span className="whitespace-nowrap">{label}</span>
       <div className="flex items-center gap-2">
         <input
           type="text"
@@ -674,7 +674,7 @@ function ColorField({
           onChange={(e) => setDraft(e.target.value)}
           onBlur={(e) => commit(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && commit(e.currentTarget.value)}
-          className="go-input !w-[84px] !py-1 text-center !text-[15px] uppercase"
+          className="go-input !w-[80px] !py-1 text-center !text-[15px] uppercase"
         />
         <input
           type="color"
