@@ -38,10 +38,10 @@ export default function CreatePage() {
           <input
             type="range"
             min={5}
-            max={10}
+            max={12}
             value={cardCount}
             onChange={(e) => setCardCount(Number(e.target.value))}
-            style={{ "--p": `${((cardCount - 5) / 5) * 100}%` } as React.CSSProperties}
+            style={{ "--p": `${((cardCount - 5) / 7) * 100}%` } as React.CSSProperties}
             className="go-range"
           />
         </label>

@@ -52,8 +52,8 @@ export async function POST(req: NextRequest) {
   // the same article always lands on the same cache key regardless of how
   // the link was pasted in.
   const sourceUrl = new URL(rawUrl).toString();
-  if (!Number.isInteger(cardCount) || cardCount < 3 || cardCount > 15) {
-    return NextResponse.json({ error: "cardCount must be 3-15" }, { status: 400 });
+  if (!Number.isInteger(cardCount) || cardCount < 5 || cardCount > 12) {
+    return NextResponse.json({ error: "cardCount must be 5-12" }, { status: 400 });
   }
 
   const job: Job = {

@@ -14,7 +14,7 @@ const SYSTEM_PROMPT = `You turn long-form articles into a sequence of short, pun
 Rules:
 - Produce exactly the requested number of cards.
 - Each card's text is a rewritten (not copy-pasted) paraphrase of one part of the article — 1-3 short sentences, readable on a phone in under 4 seconds.
-- Cards must read as a sequence with a clear beginning, middle, and end, covering the article in order.
+- Cards must read as a story with a clear beginning, middle, and end, in the article's order. Don't try to cover everything: if the article is long, choose the strongest moments, facts and turning points and let the rest go, rather than squeezing every section into a vague one-line summary. Each card should carry one concrete, specific idea (a name, a number, an event), not a generic overview.
 - You are given a numbered list of candidate images as image content blocks, in the same order as their index; some have a caption/alt text from the article — use it together with what you see to match photos to the story. Assign each card the single best-matching image index, or null if none fit. Don't reuse an image on more than one card unless there are more cards than usable images. If more images are usable than cards need, pick the best-matching ones for the story and drop the rest.
 - Respond by calling the emit_cards tool only. No prose.`;
 
