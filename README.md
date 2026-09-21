@@ -7,7 +7,7 @@
 ## Setup
 
 ```bash
-npm install
+npm ci                 # именно ci, не install — см. «Грабли» про package-lock.json
 cp .env.example .env   # заполнить ANTHROPIC_API_KEY
 ```
 
@@ -108,6 +108,13 @@ railway status         # смотреть статус деплоя
 
 ### Грабли, на которые уже наступили
 
+- **Не запускай `npm install` в этом проекте.** На маке он переписывает
+  `package-lock.json` и выкидывает записи `@emnapi/core` и
+  `@emnapi/runtime` (нужны `sharp` для wasm32-фоллбека) — после этого
+  `npm ci` в Docker на Railway падает. Зависимости ставь через `npm ci`
+  (lockfile не трогает). Если `npm install` всё же запускался — сделай
+  `git checkout -- package-lock.json` и перед коммитом/деплоем проверь:
+  `grep -c '"node_modules/@emnapi' package-lock.json` должно дать `3`.
 - **`npm ci` падает в Docker, локально всё ок** — `package-lock.json`
   рассинхронизирован (обычно после точечного `npm install <pkg>`).
   Лечится: `rm -rf node_modules package-lock.json && npm install`.
