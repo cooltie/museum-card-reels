@@ -10,7 +10,7 @@ const jost = Jost({
 });
 
 export const metadata: Metadata = {
-  title: "Into stories",
+  title: "Into cards",
   description: "Turn articles into carousel-ready cards",
 };
 
@@ -23,7 +23,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         <header className="go-header">
           <Link href="/" className="go-logo">
-            Into stories
+            Into cards
           </Link>
         </header>
         {children}
