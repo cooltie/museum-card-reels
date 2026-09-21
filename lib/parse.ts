@@ -73,12 +73,53 @@ function hintFromFilename(url: string): string | null {
   }
 }
 
-function extractImages(html: string, baseUrl: string): { url: string; hint: string | null }[] {
+// Lazy-loading sites (Tilda, many WordPress themes) put a blank/tiny
+// placeholder in `src` and the real picture in a data-* attribute.
+const LAZY_ATTRS = ["data-original", "data-src", "data-lazy-src", "data-lazy", "data-full-url"];
+
+function lazySrc(tag: string): string | null {
+  for (const a of LAZY_ATTRS) {
+    const v = attr(tag, a);
+    if (v && !v.startsWith("data:")) return v;
+  }
+  return null;
+}
+
+// Readability's sanitized `content` drops those data-* attributes, so the
+// real urls are looked up from the raw page: placeholder src -> real src.
+function lazyMap(rawHtml: string, baseUrl: string): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const [tag] of rawHtml.matchAll(/<img\b[^>]*>/gi)) {
+    const src = attr(tag, "src");
+    const real = lazySrc(tag);
+    if (!src || !real) continue;
+    try {
+      map.set(new URL(src, baseUrl).toString(), real);
+    } catch {
+      // ignore malformed urls
+    }
+  }
+  return map;
+}
+
+function extractImages(
+  html: string,
+  baseUrl: string,
+  lazy: Map<string, string> = new Map()
+): { url: string; hint: string | null }[] {
   const found = new Map<string, string | null>();
   const re = /<img\b[^>]*>/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(html))) {
-    const src = attr(m[0], "src");
+    const rawSrc = attr(m[0], "src");
+    let src = lazySrc(m[0]) ?? rawSrc;
+    if (rawSrc) {
+      try {
+        src = lazySrc(m[0]) ?? lazy.get(new URL(rawSrc, baseUrl).toString()) ?? rawSrc;
+      } catch {
+        // keep src as is
+      }
+    }
     if (!src) continue;
     const text = [attr(m[0], "alt"), attr(m[0], "title")].filter(Boolean);
     const hint = text.length ? decodeEntities([...new Set(text)].join(" — ")) : null;
@@ -184,13 +225,14 @@ function toParsedSource(article: ArticleData | null, url: string, rawHtml: strin
     throw new Error("Could not extract article content from URL");
   }
 
-  const contentImages = extractImages(article.content, url);
+  const lazy = lazyMap(rawHtml, url);
+  const contentImages = extractImages(article.content, url, lazy);
   // Fall back to scanning the whole raw page — broader (picks up nav/footer
   // noise too), but the LLM only ever assigns a candidate that actually
   // matches a card's text, so extra irrelevant ones just go unused rather
   // than corrupting a pick.
   const all =
-    contentImages.length >= MIN_CONTENT_IMAGES ? contentImages : [...contentImages, ...extractImages(rawHtml, url)];
+    contentImages.length >= MIN_CONTENT_IMAGES ? contentImages : [...contentImages, ...extractImages(rawHtml, url, lazy)];
   const imageHints: Record<string, string> = {};
   const images: string[] = [];
   for (const { url: u, hint } of all) {
