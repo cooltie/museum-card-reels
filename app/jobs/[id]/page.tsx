@@ -53,17 +53,35 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
     };
   }, [id]);
 
+  // The UI updates instantly; the server copy is synced once edits pause —
+  // one PATCH per card per burst instead of one per keystroke / color-drag tick.
+  const pending = useRef(new Map<string, Partial<Card>>());
+  const flushTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  function flushPatches() {
+    clearTimeout(flushTimer.current);
+    const batch = [...pending.current];
+    pending.current.clear();
+    return Promise.all(
+      batch.map(([cardId, patch]) =>
+        fetch(`/api/jobs/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cardId, ...patch }),
+        })
+      )
+    );
+  }
+
   async function updateCard(cardId: string, patch: Partial<Card>) {
     if (!job) return;
     setJob({
       ...job,
       cards: job.cards.map((c) => (c.id === cardId ? { ...c, ...patch } : c)),
     });
-    await fetch(`/api/jobs/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ cardId, ...patch }),
-    });
+    pending.current.set(cardId, { ...pending.current.get(cardId), ...patch });
+    clearTimeout(flushTimer.current);
+    flushTimer.current = setTimeout(flushPatches, 400);
   }
 
   async function uploadImage(cardId: string, currentTemplate: CardTemplate, file: File) {
@@ -89,6 +107,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
 
   async function approve() {
     setApproving(true);
+    await flushPatches(); // the render must see the latest edits
     const res = await fetch(`/api/jobs/${id}/render`, { method: "POST" });
     const data = await res.json();
     setJob(data);
