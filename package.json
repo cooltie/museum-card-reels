@@ -12,6 +12,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.121.0",
     "@extractus/article-extractor": "^9.0.1",
+    "@neondatabase/serverless": "^1.1.0",
     "@resvg/resvg-js": "^2.6.2",
     "jszip": "^3.10.2",
     "nanoid": "^6.0.1",

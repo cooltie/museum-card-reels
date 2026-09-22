@@ -8,6 +8,12 @@ export type ParsedSource = {
   // filename) — lets the LLM match a photo to a card by meaning, not just by
   // what it can see in a downscaled preview.
   imageHints: Record<string, string>;
+  // Diagnostics for lib/log.ts — not used by the product itself. pageWords is
+  // the total prose found across the raw page (see recoverFullText below);
+  // recovered says whether that recovery pass had to step in because
+  // Readability's own extraction came back partial.
+  pageWords: number;
+  recovered: boolean;
 };
 
 // Strips tags, keeping paragraph breaks so the LLM sees natural chunks.
@@ -180,13 +186,30 @@ const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ");
 const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length;
 const LONG_BLOCK = 100; // chars — real prose, not captions or link teasers
 
-function recoverFullText(rawHtml: string, extractedText: string): string | null {
-  const blocks = htmlBlocks(rawHtml);
+// Every word of visible text on the raw page, tag structure aside — a fair
+// "how much text is on this page" figure for the diagnostics log. Some site
+// builders (Tilda and others) put copy in bare <div>s instead of <p>/<li>,
+// which the block scan above wouldn't see at all; stripping tags directly
+// off the whole page catches it regardless of markup.
+function totalPageWordCount(rawHtml: string): number {
+  const text = rawHtml
+    .replace(/<(script|style|noscript|nav|header|footer|aside|form)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<[^>]+>/g, " ");
+  return wordCount(decodeEntities(text));
+}
+
+function longProseWordCount(blocks: Block[]): number {
+  return blocks
+    .filter((b) => !b.heading && b.text.length >= LONG_BLOCK)
+    .reduce((n, b) => n + wordCount(b.text), 0);
+}
+
+function recoverFullText(blocks: Block[], extractedText: string): string | null {
   const extracted = norm(extractedText);
-  const prose = blocks.filter((b) => !b.heading && b.text.length >= LONG_BLOCK);
-  const pageWords = prose.reduce((n, b) => n + wordCount(b.text), 0);
-  // Only step in when Readability clearly kept a fraction of the page's prose.
-  if (pageWords < wordCount(extractedText) * 1.6) return null;
+  // Only step in when Readability clearly kept a fraction of the page's
+  // long-form prose (short marketing blurbs don't count as "missed content").
+  if (longProseWordCount(blocks) < wordCount(extractedText) * 1.6) return null;
 
   const anchors = blocks
     .map((b, i) => (b.text.length >= 50 && extracted.includes(norm(b.text).slice(0, 50)) ? i : -1))
@@ -250,11 +273,15 @@ function toParsedSource(article: ArticleData | null, url: string, rawHtml: strin
   }
 
   const extractedText = htmlToText(article.content);
+  const blocks = htmlBlocks(rawHtml);
+  const recoveredText = recoverFullText(blocks, extractedText);
   return {
     title: article.title ?? url,
-    text: recoverFullText(rawHtml, extractedText) ?? extractedText,
+    text: recoveredText ?? extractedText,
     images,
     imageHints,
+    pageWords: totalPageWordCount(rawHtml),
+    recovered: recoveredText !== null,
   };
 }
 

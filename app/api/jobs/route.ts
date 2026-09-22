@@ -6,6 +6,7 @@ import { planCards, type PlanResult } from "@/lib/llm";
 import { fetchImage, getImageMeta } from "@/lib/images";
 import { MAX_CARDS, MIN_CARDS } from "@/lib/card-count";
 import { DEV_CACHE_ENABLED, readCache, writeCache } from "@/lib/cache";
+import { logParseEvent } from "@/lib/log";
 import type { Card, CardTemplate, Job } from "@/lib/types";
 
 // Landscape images get their own band (image-top/-bottom) instead of a
@@ -69,14 +70,15 @@ export async function POST(req: NextRequest) {
   };
   createJob(job);
 
-  runPipeline(job.id).catch((err) => {
+  const startedAt = Date.now();
+  runPipeline(job.id, startedAt).catch((err) => {
     updateJob(job.id, { status: "error", error: err?.message ?? String(err) });
   });
 
   return NextResponse.json({ id: job.id }, { status: 201 });
 }
 
-async function runPipeline(jobId: string) {
+async function runPipeline(jobId: string, startedAt: number) {
   const job = getJob(jobId);
   if (!job) return;
 
@@ -84,23 +86,64 @@ async function runPipeline(jobId: string) {
   // and always re-run extraction fresh against it — so a change to parse.ts
   // (e.g. image filtering) takes effect on the next run without needing to
   // manually invalidate anything, while still never re-hitting the network.
-  const parsed = DEV_CACHE_ENABLED
-    ? await parseHtml(await getCachedHtml(job.sourceUrl), job.sourceUrl)
-    : await parseSource(job.sourceUrl);
+  let parsed;
+  try {
+    parsed = DEV_CACHE_ENABLED
+      ? await parseHtml(await getCachedHtml(job.sourceUrl), job.sourceUrl)
+      : await parseSource(job.sourceUrl);
+  } catch (err) {
+    logParseEvent({
+      url: job.sourceUrl,
+      source: "job",
+      status: "error",
+      errorStep: "fetch",
+      durationMs: Date.now() - startedAt,
+    });
+    throw err;
+  }
   updateJob(jobId, { sourceTitle: parsed.title, status: "processing" });
 
   const planKey = `${job.sourceUrl}::${job.cardCount}::hints1`;
   let result = DEV_CACHE_ENABLED ? readCache<PlanResult>("plan", planKey) : null;
   if (!result) {
-    result = await planCards({
-      title: parsed.title,
-      text: parsed.text,
-      images: parsed.images,
-      imageHints: parsed.imageHints,
-      cardCount: job.cardCount,
-    });
+    try {
+      result = await planCards({
+        title: parsed.title,
+        text: parsed.text,
+        images: parsed.images,
+        imageHints: parsed.imageHints,
+        cardCount: job.cardCount,
+      });
+    } catch (err) {
+      logParseEvent({
+        url: job.sourceUrl,
+        source: "job",
+        status: "error",
+        errorStep: "plan",
+        pageWords: parsed.pageWords,
+        extractedWords: parsed.text.split(/\s+/).filter(Boolean).length,
+        recovered: parsed.recovered,
+        imageCount: parsed.images.length,
+        imageHintCount: Object.keys(parsed.imageHints).length,
+        durationMs: Date.now() - startedAt,
+      });
+      throw err;
+    }
     if (DEV_CACHE_ENABLED) writeCache("plan", planKey, result);
   }
+
+  logParseEvent({
+    url: job.sourceUrl,
+    source: "job",
+    status: "ok",
+    pageWords: parsed.pageWords,
+    extractedWords: parsed.text.split(/\s+/).filter(Boolean).length,
+    recovered: parsed.recovered,
+    imageCount: parsed.images.length,
+    imageHintCount: Object.keys(parsed.imageHints).length,
+    cardCount: result.cards.length,
+    durationMs: Date.now() - startedAt,
+  });
 
   const cards: Card[] = await Promise.all(
     result.cards.map(async (p) => {

@@ -16,7 +16,6 @@ export default function CreatePage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setHint(null);
     if (!/^https?:\/\/\S+\.\S+/i.test(url)) return;
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
@@ -90,7 +89,10 @@ export default function CreatePage() {
             required
             placeholder="https://..."
             value={url}
-            onChange={(e) => setUrl(e.target.value)}
+            onChange={(e) => {
+              setUrl(e.target.value);
+              setHint(null); // stale suggestion shouldn't linger while the new url is (maybe) fetched
+            }}
             className="go-input"
           />
         </label>
