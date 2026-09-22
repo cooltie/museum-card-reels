@@ -46,6 +46,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const rawUrl = body?.url as string | undefined;
   const cardCount = Number(body?.cardCount);
+  const focus = (body?.focus as string | undefined)?.trim().slice(0, 300) || undefined;
 
   if (!rawUrl || !/^https?:\/\//.test(rawUrl)) {
     return NextResponse.json({ error: "Invalid url" }, { status: 400 });
@@ -63,6 +64,7 @@ export async function POST(req: NextRequest) {
     sourceUrl,
     sourceTitle: sourceUrl,
     cardCount,
+    focus,
     status: "parsing",
     cards: [],
     availableImages: [],
@@ -103,7 +105,7 @@ async function runPipeline(jobId: string, startedAt: number) {
   }
   updateJob(jobId, { sourceTitle: parsed.title, status: "processing" });
 
-  const planKey = `${job.sourceUrl}::${job.cardCount}::hints1`;
+  const planKey = `${job.sourceUrl}::${job.cardCount}::${job.focus ?? ""}::hints1`;
   let result = DEV_CACHE_ENABLED ? readCache<PlanResult>("plan", planKey) : null;
   if (!result) {
     try {
@@ -113,6 +115,7 @@ async function runPipeline(jobId: string, startedAt: number) {
         images: parsed.images,
         imageHints: parsed.imageHints,
         cardCount: job.cardCount,
+        focus: job.focus,
       });
     } catch (err) {
       logParseEvent({

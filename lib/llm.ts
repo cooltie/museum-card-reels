@@ -32,8 +32,9 @@ export async function planCards(params: {
   images: string[];
   imageHints?: Record<string, string>;
   cardCount: number;
+  focus?: string;
 }): Promise<PlanResult> {
-  const { title, text, images, imageHints = {}, cardCount } = params;
+  const { title, text, images, imageHints = {}, cardCount, focus } = params;
 
   // We fetch bytes ourselves (some hosts, e.g. Wikimedia, block Anthropic's
   // own URL fetcher). Small images aren't dropped here — they're still
@@ -108,7 +109,7 @@ export async function planCards(params: {
         content: [
           {
             type: "text",
-            text: `Title: ${title}\n\nTarget card count: ${cardCount}\n\nArticle text:\n${text}`,
+            text: `Title: ${title}\n\nTarget card count: ${cardCount}${focus ? `\n\nUser's steer for what to focus on (follow it, but only using what's actually in the article — don't invent content): ${focus}` : ""}\n\nArticle text:\n${text}`,
           },
           ...imageBlocks,
         ],

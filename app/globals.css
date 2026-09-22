@@ -158,7 +158,9 @@ body {
   font-family: var(--font-body);
   font-size: 18px;
 }
-.go-input:focus-visible,
+.go-input:focus-visible {
+  outline: none;
+}
 .go-btn:focus-visible,
 .go-tile:focus-visible,
 .go-round:focus-visible {

@@ -24,6 +24,9 @@ export type Job = {
   sourceUrl: string;
   sourceTitle: string;
   cardCount: number;
+  // Optional user steer for the LLM, e.g. "focus on the architecture, skip
+  // the auction history" — passed through to the card-planning prompt.
+  focus?: string;
   status: JobStatus;
   error?: string;
   cards: Card[];

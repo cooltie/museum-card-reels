@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 export default function CreatePage() {
   const router = useRouter();
   const [url, setUrl] = useState("");
+  const [focus, setFocus] = useState("");
   const [cardCount, setCardCount] = useState(DEFAULT_CARDS);
   // Once the user moves the slider themselves, stop overriding it with the
   // length-based suggestion.
@@ -46,7 +47,7 @@ export default function CreatePage() {
       const res = await fetch("/api/jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url, cardCount }),
+        body: JSON.stringify({ url, cardCount, focus: focus.trim() || undefined }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Something went wrong");
@@ -93,6 +94,18 @@ export default function CreatePage() {
               setUrl(e.target.value);
               setHint(null); // stale suggestion shouldn't linger while the new url is (maybe) fetched
             }}
+            className="go-input"
+          />
+        </label>
+
+        <label className="flex flex-col gap-3">
+          <span className="go-label">Focus (optional)</span>
+          <input
+            type="text"
+            placeholder="e.g. focus on the architecture, skip the auction history"
+            value={focus}
+            onChange={(e) => setFocus(e.target.value)}
+            maxLength={300}
             className="go-input"
           />
         </label>

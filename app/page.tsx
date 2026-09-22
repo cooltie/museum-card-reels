@@ -6,8 +6,8 @@ export default function Home() {
       <div className="mx-auto flex max-w-sm flex-col items-center gap-6">
         <h1 className="go-h1 go-h1-hero">Article → cards</h1>
         <p className="go-lead">
-          Paste a link to a museum or exhibit article — get a carousel-ready
-          set of cards, ready to download.
+          Paste any link — get a carousel-ready set of cards, ready to
+          download.
         </p>
         <p className="go-note">
           Cards are kept only until you download them and are deleted
