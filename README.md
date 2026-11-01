@@ -1,177 +1,98 @@
-# museum-card-reels
+# Into Cards
 
-Вставляешь ссылку на статью → получаешь набор карточек в формате
-сторис/рилс (перефразированный текст + подобранные изображения),
-скачиваешь PNG. Ничего не сохраняется дольше сессии.
+**Paste a link to an article, get a carousel-ready set of cards.** Into Cards reads the article, rewrites it as a short visual story, matches each card with an image from the page, and hands you 1080 × 1350 PNGs ready for Instagram, LinkedIn or Threads.
 
-## Setup
+[![Into Cards promo](docs/media/promo.gif)](docs/media/promo.mp4)
+
+<sub>▶ [Watch the 47-second promo (MP4)](docs/media/promo.mp4)</sub>
+
+![Seven cards made from the Wikipedia article on the Bauhaus](docs/media/cover-1920.png)
+
+## Problem
+
+Museums, libraries, magazines and educators sit on great long-form writing. Social media wants short, visual, swipeable posts. Turning one into the other by hand takes about an hour per article: you cut the text down, rewrite it so it reads on a phone, hunt for images you're actually allowed to use, then line everything up in Canva.
+
+Asking a chatbot helps with the text, but you still copy, paste, crop and lay out every card yourself, and the AI happily invents facts the article never said.
+
+Into Cards does the whole pass in about a minute and leaves you in charge of the final say.
+
+## How it works
+
+1. **Paste a link.** Pick 5–12 cards (it suggests a number from the article's length) and, if you like, add a focus: *"focus on the teachers and the workshops"*.
+2. **Claude writes the story.** The article and its images go to Claude, which picks the strongest moments, rewrites each one as 1–3 short sentences, and chooses the best image for every card. It keeps the article's order, so the carousel reads with a beginning, middle and end.
+3. **You review and tweak.** Edit the text, swap images, upload your own, change the layout and colours.
+4. **Download.** One click renders crisp PNGs: save cards one by one or all at once as a ZIP.
+
+| Paste a link | Review and tweak | Download |
+| --- | --- | --- |
+| ![Create screen](docs/media/screenshots/02-create.png) | ![Review screen](docs/media/screenshots/05-review-full-bleed.png) | ![Done screen](docs/media/screenshots/07-done.png) |
+
+## What you can do with it
+
+- **Article → carousel in about a minute.** Paste a link, no copy-pasting the text.
+- **Story, not summary.** One clear idea per card (a name, a date, an event), readable in under four seconds.
+- **No invented facts.** The text comes only from the article. The optional *Focus* field changes the angle but never adds new facts.
+- **Smart image matching.** The AI sees the article's images and picks one per card. Wikimedia images are pulled in high resolution.
+- **Safer images from Wikipedia.** For Wikipedia articles only freely licensed Wikimedia Commons files are used; fair-use images that belong to a single article are left out.
+- **5 layouts.** Full-bleed photo with a caption, caption on top, image above or below the text, or text only. Picked automatically from the image's shape; switch with one click.
+- **Your colours.** Colour picker or HEX field for text and background on every card.
+- **Bring your own images.** Upload JPEG, PNG, WebP or GIF (up to 10 MB) on any card.
+- **Instagram-ready output.** 1080 × 1350 PNG (4:5), source link printed on every card.
+- **Download all as ZIP.**
+- **Any language.** Cards come out in the language of the article (tested on English and Russian).
+- **Private by design.** No accounts. Cards and uploads are deleted automatically one hour after creation.
+- **Telegram bot (optional).** Send your own photos and text to a bot from your phone, get back a page link to turn into cards.
+
+![Review screen](docs/media/screenshots/04-review.png)
+
+## How to install
+
+You need Node 22+ and an [Anthropic API key](https://console.anthropic.com/).
 
 ```bash
-npm ci                 # именно ci, не install — см. «Грабли» про package-lock.json
-cp .env.example .env   # заполнить ANTHROPIC_API_KEY
-```
-
-Рендер карточек (satori) требует шрифт на диске — положи файлы в
-`public/fonts/`:
-
-- `Inter-Regular.ttf`
-- `Inter-Bold.ttf`
-
-(fonts.google.com/specimen/Inter)
-
-```bash
+npm ci
+cp .env.example .env    # paste your ANTHROPIC_API_KEY
 npm run dev
 ```
 
-Чтобы не тратить токены Anthropic при итерациях по одной статье —
-`DEV_CACHE=1` в `.env` (кэш в `.cache/`, **никогда не включать на проде**).
-Рендер карточек без сети и LLM: `npm run preview:fixture`.
+Open http://localhost:3000 and paste a link.
 
-## Как это работает
+Deploying to your own server (a Dockerfile is included, tested on Railway), the Telegram bot, the optional diagnostics log and known gotchas are covered in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
-1. `POST /api/jobs` — принимает `{ url, cardCount }`, сразу возвращает
-   `id`, дальше в фоне: парсит статью (`lib/parse.ts`), зовёт Claude
-   (`lib/llm.ts`) на перефраз + распределение по карточкам + подбор
-   изображений.
-2. Клиент поллит `GET /api/jobs/[id]` (`app/jobs/[id]/page.tsx`) —
-   экран меняется по `status`: `parsing/processing` → `ready` (review
-   и правка текста/цветов) → `rendering` → `done` (скачивание).
-3. `POST /api/jobs/[id]/render` — рендерит каждую карточку в PNG
-   (`lib/render.tsx`, satori → resvg) на диск (`STORAGE_DIR`,
-   локально `.storage/`).
-4. `GET /api/files/[jobId]/[cardId]` — отдаёт PNG.
-5. Job и файлы job'а самоудаляются через 30 минут после создания
-   (`lib/store.ts`).
+## What's inside
 
-## Лог парсинга (диагностика)
-
-`lib/log.ts` пишет в Postgres (таблица `parse_events`, создаётся сама при
-первой записи) одну строку на каждый вызов `/api/peek` и `/api/jobs`:
-домен статьи, слов на странице / извлечено, сработало ли достраивание
-текста (`recoverFullText` в `lib/parse.ts`), число картинок и подписей,
-статус, шаг ошибки (`fetch` / `extract` / `plan`), число карточек,
-длительность.
-
-**Что не пишется:** текст карточек, правки пользователя, загруженные
-картинки, IP. Только домен открытой страницы (она и так публичная) и
-метрики. Это осознанное ограничение — на главной обещано «we don't store
-anything long-term», и это должно оставаться правдой.
-
-Включается переменной `DATABASE_URL` (Neon, пуловое подключение — см.
-`.env.example`). Без неё логирование тихо отключено, ничего не ломается.
-Запись — в фоне, её сбой (сеть, лимиты Neon) не должен ронять генерацию;
-ошибки уходят в `console.error`, не пользователю.
-
-Посмотреть: обычный SQL к базе, например
-
-```sql
-select domain, count(*), avg(extracted_words)::int, sum((recovered)::int)
-from parse_events
-where status = 'ok'
-group by domain
-order by count(*) desc;
-```
-
-## Deploy на Railway
-
-Прод: сервис `museum-card-reels` в проекте `splendid-courtesy`
-(https://museum-card-reels-production.up.railway.app). Сборка — по
-`Dockerfile`. Git-remote'а нет, деплой идёт прямо из локальной папки.
-
-### Как это устроено
-
-`railway up` пакует текущую папку проекта (минус `.gitignore`), грузит
-на Railway, и **Railway сам собирает Docker-образ** по `Dockerfile`
-(`npm ci` → `npm run build` → лёгкий образ с Next standalone) и
-запускает контейнер. Локальный Docker не нужен. Публичный домен
-проксирует на порт 3000 контейнера.
-
-Важно: CI и GitHub нет — деплоится **текущее состояние папки**, а не
-последний коммит. Перед `railway up` проверь `git status`: незакоммиченный
-мусор (например, сломанный `package-lock.json`) уедет на сервер вместе с
-остальным.
-
-Нужен установленный и залогиненный `railway` CLI (`brew install railway`,
-`railway login`).
-
-### Первый раз
-
-```bash
-railway login
-railway link -p splendid-courtesy      # или свой проект
-railway add -s museum-card-reels       # пустой сервис
-railway up -d -s museum-card-reels     # собрать и задеплоить
-railway domain                         # публичный URL
-```
-
-Затем в Railway dashboard → сервис → **Variables** добавить
-`ANTHROPIC_API_KEY=sk-ant-...` (без кавычек). Без него генерация карточек
-не работает, статика — работает.
-
-### Обновление
-
-```bash
-railway up -d          # пересобирает и катит текущее состояние папки
-railway status         # смотреть статус деплоя
-```
-
-`railway up` уважает `.gitignore` (`.env` в образ не попадает) и
-`.dockerignore`.
-
-### Что не попадает в деплой
-
-Фильтруется в два слоя: `railway up` при загрузке исходников пропускает
-всё из `.gitignore`, а сборка образа дополнительно — всё из `.dockerignore`.
-
-| Что | Почему |
+| File | What it does |
 | --- | --- |
-| `.env*` | локальные секреты (свой `ANTHROPIC_API_KEY`) не должны попасть в образ; на проде ключ задаётся в Variables |
-| `node_modules`, `.next`, `out`, `build`, `coverage` | пересобираются в Docker (`npm ci` + `npm run build`) |
-| `.git` | не нужен в образе (только `.dockerignore`) |
-| `.storage`, `.cache` | локальные рендеры и dev-кэш LLM (`DEV_CACHE`) |
-| `Daily/`, `Refs/`, `.claude/` | личные заметки, референсные фото (несколько МБ) и локальные конфиги — не часть приложения, лежат в этой Dropbox-папке случайно |
-| `*.pem`, `.DS_Store`, `*-debug.log*`, `*.tsbuildinfo` | мусор / потенциальные ключи |
+| `lib/parse.ts` | Fetches the article, extracts the text, images and captions; recovers the full text when extraction comes back short |
+| `lib/images.ts` | Filters images: Commons-only for Wikipedia, minimum size, high-resolution versions |
+| `lib/llm.ts` | Sends the text and image previews to Claude, gets back the card text and an image per card |
+| `lib/card-layout.ts`, `lib/render.tsx` | The 5 card layouts, rendered to PNG with satori + resvg |
+| `lib/store.ts` | In-memory jobs that delete themselves after one hour |
+| `app/jobs/[id]/page.tsx` | Review screen: text, layout, image and colour editing |
+| `app/api/telegram/` | Optional Telegram bot for publishing from a phone |
 
-Если добавляешь в корень что-то личное или тяжёлое — внеси и в
-`.gitignore`, и в `.dockerignore`, иначе оно уедет на сервер.
+Built with Next.js 16, React 19, Tailwind 4, the Claude API, satori, resvg, sharp and JSZip.
 
-### Грабли, на которые уже наступили
+## Good to know
 
-- **Не запускай `npm install` в этом проекте.** На маке он переписывает
-  `package-lock.json` и выкидывает записи `@emnapi/core` и
-  `@emnapi/runtime` (нужны `sharp` для wasm32-фоллбека) — после этого
-  `npm ci` в Docker на Railway падает. Зависимости ставь через `npm ci`
-  (lockfile не трогает). Если `npm install` всё же запускался — сделай
-  `git checkout -- package-lock.json` и перед коммитом/деплоем проверь:
-  `grep -c '"node_modules/@emnapi' package-lock.json` должно дать `3`.
-- **`npm ci` падает в Docker, локально всё ок** — `package-lock.json`
-  рассинхронизирован (обычно после точечного `npm install <pkg>`).
-  Лечится: `rm -rf node_modules package-lock.json && npm install`.
-- **Node ≥ 22** — `nanoid@6` его требует, поэтому в Dockerfile `node:22-slim`.
-- **502 «Application failed to respond» при рабочем процессе** — Docker
-  сам кладёт `HOSTNAME=<id контейнера>`, а Next standalone биндится на
-  `process.env.HOSTNAME`, а не на `0.0.0.0`. Поэтому в `CMD` явно заданы
-  `PORT=3000 HOSTNAME=0.0.0.0`. Не убирать. Если менять порт — менять
-  вместе с `EXPOSE` и target port домена.
-- **Volume пока не подключён.** `STORAGE_DIR=/data/storage` в Dockerfile
-  указывает на эфемерную ФС контейнера: рендеры теряются при рестарте/
-  редеплое (job'ы живут 30 минут, для MVP терпимо). Для надёжности:
-  Railway → сервис → Volumes → mount `/data/storage`.
-- Job'ы хранятся в памяти процесса — рестарт контейнера убивает все
-  активные job'ы; масштабировать на >1 реплику нельзя.
+- Works with web pages. PDFs aren't supported yet.
+- Pages behind a paywall or built entirely in JavaScript may not parse well.
+- The AI can miss nuance. Every card goes through your review before rendering; check facts against the source.
+- Image rights stay your responsibility outside Wikipedia. When you post, credit the source and its licence (e.g. CC BY-SA).
+- Every generation is a Claude API call on your own Anthropic key (images are the main cost).
 
-## Что дальше (не в скелете)
+## Image credits
 
-- PDF-источники (сейчас только URL статьи)
-- Больше шаблонов карточек (сейчас: `image-full`, `image-full-top`, `image-top`, `image-bottom`, `white`)
-- Явный экран processing с progress-баром вместо одной фразы
-- Rate limiting / защита от абьюза (сервис анонимный). Подумать, как
-  блокировать пользователя после 10 ссылок с одного IP: счётчик на
-  `POST /api/jobs` (за окно времени, например сутки), IP брать из
-  `x-forwarded-for` (за прокси Railway), хранение — в памяти процесса
-  (сбрасывается при рестарте, как и job'ы) или во внешнем хранилище, если
-  нужно надёжнее. Учесть, что IP — персональные данные: хранить только
-  счётчик и не дольше окна блокировки, в согласии с обещанием на главной.
-  Защитить и `/api/peek` (он тоже ходит за страницей).
-- Когда появится автопостинг в Instagram/соцсети — добавлять в подпись к посту ссылку на
-  статью-источник (+ упоминание CC BY-SA) вместо ручного копирования пользователем
+Demo cards in this README and the promo are made from the English Wikipedia article [Bauhaus](https://en.wikipedia.org/wiki/Bauhaus). Photos come from [Wikimedia Commons](https://commons.wikimedia.org/) and remain under their own licences; see each file page:
+[Bauhaus Dessau](https://commons.wikimedia.org/wiki/File:Dessau_Bauhaus-Geb%C3%A4ude_asv2024-06_img1.jpg) ·
+[Peter Keler cradle](https://commons.wikimedia.org/wiki/File:Peter_keler,_culla,_1922,_02.JPG) ·
+[Joost Schmidt stage design](https://commons.wikimedia.org/wiki/File:Joost-schmidt-mechanical-stage-design-1925-1926-ink-and-tempera-on-paper-64-x-44-cm1.jpg) ·
+[Kaiser Idell lamp](https://commons.wikimedia.org/wiki/File:Kaiser-idell-christian-dell.jpg) ·
+[Arzberg 1382 coffee pot](https://commons.wikimedia.org/wiki/File:Kaffeekanne_arzberg_1382.jpg) ·
+[Bauhaus-Archiv Berlin](https://commons.wikimedia.org/wiki/File:Bauhaus_Archiv_Berlin_2.jpg) ·
+[Bauhaus Center Tel Aviv](https://commons.wikimedia.org/wiki/File:Bauhaus_Tel-Aviv_museum.jpg) ·
+[Breuer folding chair D4](https://commons.wikimedia.org/wiki/File:Marcel_Breuer_Faltsessel_Chair_D4_(1927).jpg)
+
+## License
+
+All rights reserved. Available on [Gumroad](#) <!-- TODO: Gumroad link -->.
