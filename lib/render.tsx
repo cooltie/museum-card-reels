@@ -3,13 +3,33 @@ import { Resvg } from "@resvg/resvg-js";
 import fs from "node:fs";
 import path from "node:path";
 import type { Card } from "./types";
-import { fetchImage, getImageMeta, isLargeEnough, toRenderSize } from "./images";
-
-// Instagram/TikTok carousel ratio (4:5) — NOT the 9:16 Stories/Reels ratio.
-// A carousel's first slide sets the ratio for the whole post, so this must
-// stay consistent across every card.
-const WIDTH = 1080;
-const HEIGHT = 1350;
+import { fetchImage, getImageMeta, isLargeEnough, toRenderSize, toSatoriSafe, type FetchedImage } from "./images";
+import { STORAGE_DIR } from "./store";
+import {
+  CARD_WIDTH as WIDTH,
+  CARD_HEIGHT as HEIGHT,
+  MIN_BAND_IMAGE_HEIGHT,
+  FOOTER_CLEARANCE,
+  BAND_TEXT_PADDING_TOP,
+  BAND_TEXT_PADDING_X,
+  BAND_TEXT_PADDING_BOTTOM,
+  BAND_TEXT_FONT_SIZE,
+  CENTERED_TEXT_FONT_SIZE,
+  CENTERED_TEXT_PADDING_X,
+  CAPTION_TEXT_FONT_SIZE,
+  CAPTION_CHIP_PADDING_Y,
+  CAPTION_CHIP_PADDING_X,
+  CAPTION_CHIP_RADIUS,
+  CAPTION_WRAP_PADDING_TOP,
+  CAPTION_WRAP_PADDING_X,
+  CAPTION_WRAP_PADDING_BOTTOM,
+  FOOTER_FONT_SIZE,
+  FOOTER_CHIP_PADDING_Y,
+  FOOTER_CHIP_PADDING_X,
+  FOOTER_CHIP_RADIUS,
+  FOOTER_INSET_X,
+  FOOTER_BOTTOM,
+} from "./card-layout";
 
 // WCAG "large text" minimum (our card text is well above 18px/24px bold).
 const MIN_CONTRAST = 3;
@@ -68,12 +88,40 @@ function loadFonts(): SatoriFont[] {
 
 type RenderImage = { dataUri: string; fit: "cover" | "scale-down" };
 
+const EXT_TO_MEDIA_TYPE: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  gif: "image/gif",
+  webp: "image/webp",
+};
+
+// A manually-uploaded card image (see app/api/jobs/[id]/uploads/route.ts) is
+// stored as a site-relative "/api/uploads/<jobId>/<file>" URL — fine for the
+// browser (resolves against the page's own origin), but plain fetch(url)
+// here has no origin to resolve against and throws (confirmed: "Failed to
+// parse URL from /api/uploads/..."), silently dropping the image from every
+// rendered card. Read straight off the disk we already wrote it to instead
+// of round-tripping back through our own HTTP server.
+function readOwnUpload(url: string): FetchedImage | null {
+  const m = url.match(/^\/api\/uploads\/([^/]+)\/([^/]+)$/);
+  if (!m) return null;
+  const [, jobId, filename] = m;
+  const mediaType = EXT_TO_MEDIA_TYPE[filename.split(".").pop()?.toLowerCase() ?? ""];
+  if (!mediaType) return null;
+  try {
+    return { mediaType, data: fs.readFileSync(path.join(STORAGE_DIR, jobId, "uploads", filename)) };
+  } catch {
+    return null;
+  }
+}
+
 async function loadRenderImage(url: string): Promise<RenderImage | null> {
-  const img = await fetchImage(url);
+  const img = readOwnUpload(url) ?? (await fetchImage(url));
   if (!img) return null;
   const meta = await getImageMeta(img.data);
-  const resized = await toRenderSize(img.data);
-  const dataUri = `data:${img.mediaType};base64,${resized.toString("base64")}`;
+  const resized = await toSatoriSafe(await toRenderSize(img.data), img.mediaType);
+  const dataUri = `data:${resized.mediaType};base64,${resized.data.toString("base64")}`;
   // Below MIN_DIMENSION, stretching/cropping to fill the frame reads as
   // visibly blurry — show it at its natural size instead (letterboxed on
   // bg.color) rather than upscaling it.
@@ -98,12 +146,17 @@ export async function renderCard(card: Card, sourceUrl: string): Promise<Buffer>
   const imageDataUri = rendered?.dataUri ?? null;
   const imageFit = rendered?.fit ?? "cover";
   const hasImage = card.template !== "white" && !!imageDataUri;
-  // "band" layouts put the image in its own 58% strip with text on a flat
-  // bg.color plate below/above it; "full" overlays a Reels-style caption
-  // chip (bg.color, hugging the text) directly on the image.
+  // "band" layouts put the image in a strip with text on a flat bg.color
+  // plate below/above it; "full" overlays a Reels-style caption chip
+  // (bg.color, hugging the text) directly on the image.
   const isBand = hasImage && (card.template === "image-top" || card.template === "image-bottom");
   const imageOnTop = isBand && card.template === "image-top";
-  const bandHeight = HEIGHT * 0.58;
+  // The band used to be a fixed 58% of the card regardless of text length,
+  // leaving a dead gap of blank bg.color below the image whenever text was
+  // short (confirmed: measured ~250px of empty space on a real render).
+  // flex:1 below lets it fill whatever the text block doesn't use instead —
+  // MIN_BAND_IMAGE_HEIGHT (shared with the review preview) just keeps a very
+  // long text from squeezing the photo to nothing.
   const isOverlay = hasImage && !isBand;
   const captionAtTop = card.template === "image-full-top";
 
@@ -117,14 +170,20 @@ export async function renderCard(card: Card, sourceUrl: string): Promise<Buffer>
       style={{
         display: "flex",
         flexDirection: "column",
+        // In the band layout this is a flex sibling of the image (which now
+        // has flex: 1) — shrink: 0 keeps the text at its natural height
+        // instead of the image's growth squeezing it down.
+        flexShrink: 0,
         // Bottom padding always clears the absolutely-positioned footer
         // (source label) — long text must never run into it.
-        padding: isBand ? "48px 64px 96px 64px" : "72px 64px 140px 64px",
+        padding: isBand
+          ? `${BAND_TEXT_PADDING_TOP}px ${BAND_TEXT_PADDING_X}px ${BAND_TEXT_PADDING_BOTTOM}px ${BAND_TEXT_PADDING_X}px`
+          : "72px 64px 140px 64px",
       }}
     >
       <div
         style={{
-          fontSize: isBand ? 42 : 52,
+          fontSize: isBand ? BAND_TEXT_FONT_SIZE : CENTERED_TEXT_FONT_SIZE,
           lineHeight: 1.35,
           fontWeight: 700,
           color: textColor,
@@ -139,10 +198,10 @@ export async function renderCard(card: Card, sourceUrl: string): Promise<Buffer>
   // Plain "white" template (no image at all): text sits vertically centered
   // on the flat bg.color, not pinned to the bottom like the image layouts.
   const centeredTextBlock = (
-    <div style={{ display: "flex", flexDirection: "column", padding: "0 64px" }}>
+    <div style={{ display: "flex", flexDirection: "column", padding: `0 ${CENTERED_TEXT_PADDING_X}px` }}>
       <div
         style={{
-          fontSize: 52,
+          fontSize: CENTERED_TEXT_FONT_SIZE,
           lineHeight: 1.35,
           fontWeight: 700,
           color: textColor,
@@ -164,7 +223,9 @@ export async function renderCard(card: Card, sourceUrl: string): Promise<Buffer>
       style={{
         display: "flex",
         flexDirection: "column",
-        padding: captionAtTop ? "72px 48px 0 48px" : "0 48px 110px 48px",
+        padding: captionAtTop
+          ? `${CAPTION_WRAP_PADDING_TOP}px ${CAPTION_WRAP_PADDING_X}px 0 ${CAPTION_WRAP_PADDING_X}px`
+          : `0 ${CAPTION_WRAP_PADDING_X}px ${CAPTION_WRAP_PADDING_BOTTOM}px ${CAPTION_WRAP_PADDING_X}px`,
       }}
     >
       <div
@@ -173,13 +234,13 @@ export async function renderCard(card: Card, sourceUrl: string): Promise<Buffer>
           flexDirection: "column",
           width: "100%",
           backgroundColor: card.bgColor,
-          borderRadius: 32,
-          padding: "32px 36px",
+          borderRadius: CAPTION_CHIP_RADIUS,
+          padding: `${CAPTION_CHIP_PADDING_Y}px ${CAPTION_CHIP_PADDING_X}px`,
         }}
       >
         <div
           style={{
-            fontSize: 44,
+            fontSize: CAPTION_TEXT_FONT_SIZE,
             lineHeight: 1.35,
             fontWeight: 700,
             color: textColor,
@@ -193,8 +254,15 @@ export async function renderCard(card: Card, sourceUrl: string): Promise<Buffer>
   );
 
   const footerChip = (label: string) => (
-    <div style={{ display: "flex", backgroundColor: card.bgColor, borderRadius: 8, padding: "4px 12px" }}>
-      <div style={{ display: "flex", fontSize: 24, color: textColor, opacity: 0.85 }}>{label}</div>
+    <div
+      style={{
+        display: "flex",
+        backgroundColor: card.bgColor,
+        borderRadius: FOOTER_CHIP_RADIUS,
+        padding: `${FOOTER_CHIP_PADDING_Y}px ${FOOTER_CHIP_PADDING_X}px`,
+      }}
+    >
+      <div style={{ display: "flex", fontSize: FOOTER_FONT_SIZE, color: textColor, opacity: 0.85 }}>{label}</div>
     </div>
   );
 
@@ -227,13 +295,15 @@ export async function renderCard(card: Card, sourceUrl: string): Promise<Buffer>
       {isBand && (
         // A plain wrapping div (not a Fragment) — satori only renders the
         // first child of a React Fragment, silently dropping the second.
-        <div style={{ display: "flex", flexDirection: "column" }}>
+        // height: HEIGHT makes this the full card (it's the only flow
+        // child), so the image's flex: 1 below has real slack to fill.
+        <div style={{ display: "flex", flexDirection: "column", height: HEIGHT }}>
           {imageOnTop && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={imageDataUri!}
               alt=""
-              style={{ display: "flex", width: WIDTH, height: bandHeight, objectFit: imageFit }}
+              style={{ display: "flex", width: WIDTH, flex: 1, minHeight: MIN_BAND_IMAGE_HEIGHT, objectFit: imageFit }}
             />
           )}
           {textBlock}
@@ -242,22 +312,38 @@ export async function renderCard(card: Card, sourceUrl: string): Promise<Buffer>
             <img
               src={imageDataUri!}
               alt=""
-              style={{ display: "flex", width: WIDTH, height: bandHeight, objectFit: imageFit }}
+              style={{ display: "flex", width: WIDTH, flex: 1, minHeight: MIN_BAND_IMAGE_HEIGHT, objectFit: imageFit }}
             />
           )}
         </div>
       )}
 
       {!hasImage && (
-        <div style={{ display: "flex", flexDirection: "column", margin: "auto 0" }}>{centeredTextBlock}</div>
+        // flex: 1 + justifyContent: center (not margin: "auto 0" centering
+        // across the whole fixed-height canvas) — that used to let long text
+        // grow symmetrically past both the card's top edge and into the
+        // footer at the bottom (confirmed on a real render, forced with
+        // ~30 lines of text). paddingBottom reserves the footer's own zone
+        // out of the space being centered into, same as every other template.
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            flex: 1,
+            justifyContent: "center",
+            paddingBottom: FOOTER_CLEARANCE,
+          }}
+        >
+          {centeredTextBlock}
+        </div>
       )}
 
       <div
         style={{
           position: "absolute",
-          bottom: 40,
-          left: 64,
-          right: 64,
+          bottom: FOOTER_BOTTOM,
+          left: FOOTER_INSET_X,
+          right: FOOTER_INSET_X,
           display: "flex",
           justifyContent: "space-between",
         }}

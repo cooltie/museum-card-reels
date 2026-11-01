@@ -298,6 +298,11 @@ export async function parseSource(url: string): Promise<ParsedSource> {
 // page fetch and re-run extraction (which can change, e.g. image filtering)
 // without re-fetching the page or a stale cached ParsedSource going stale.
 export async function parseHtml(html: string, url: string): Promise<ParsedSource> {
-  const article = await extractFromHtml(html, url);
+  // article-extractor's sanitizer isn't allowed to keep <main>, and drops a
+  // disallowed element together with all its children — so on a page whose
+  // article sits inside <main> (e.g. #root > main > article) Readability
+  // finds ~20k chars of content and the sanitizer empties it to "<div></div>".
+  // The raw html below stays untouched for image/block scanning.
+  const article = await extractFromHtml(html.replace(/<(\/?)main\b/gi, "<$1div"), url);
   return toParsedSource(article, url, html);
 }

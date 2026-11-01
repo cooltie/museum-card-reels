@@ -10,7 +10,9 @@ export async function POST(
   const { id } = await params;
   const job = getJob(id);
   if (!job) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (job.status !== "ready" && job.status !== "error") {
+  // "done" is included so re-approving after going back to edit (see the
+  // Done screen's "Edit" button) re-renders instead of being rejected.
+  if (job.status !== "ready" && job.status !== "error" && job.status !== "done") {
     return NextResponse.json({ error: `Job not ready (status: ${job.status})` }, { status: 409 });
   }
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { nanoid } from "nanoid";
 import { createJob, getJob, updateJob } from "@/lib/store";
 import { parseSource, parseHtml } from "@/lib/parse";
+import { parsedSourceFromOwnPageUrl } from "@/lib/telegram-pages";
 import { planCards, type PlanResult } from "@/lib/llm";
 import { fetchImage, getImageMeta } from "@/lib/images";
 import { MAX_CARDS, MIN_CARDS } from "@/lib/card-count";
@@ -90,9 +91,11 @@ async function runPipeline(jobId: string, startedAt: number) {
   // manually invalidate anything, while still never re-hitting the network.
   let parsed;
   try {
-    parsed = DEV_CACHE_ENABLED
-      ? await parseHtml(await getCachedHtml(job.sourceUrl), job.sourceUrl)
-      : await parseSource(job.sourceUrl);
+    parsed =
+      parsedSourceFromOwnPageUrl(job.sourceUrl) ??
+      (DEV_CACHE_ENABLED
+        ? await parseHtml(await getCachedHtml(job.sourceUrl), job.sourceUrl)
+        : await parseSource(job.sourceUrl));
   } catch (err) {
     logParseEvent({
       url: job.sourceUrl,

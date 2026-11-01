@@ -25,3 +25,6 @@ yarn-error.log*
 Daily
 Refs
 .claude
+
+# README/promo media (~33 MB) — repo docs only, not part of the app image
+docs/media

@@ -3,6 +3,38 @@
 import { use, useEffect, useRef, useState } from "react";
 import JSZip from "jszip";
 import { MIN_DIMENSION } from "@/lib/constants";
+import {
+  CARD_WIDTH,
+  CARD_HEIGHT,
+  MIN_BAND_IMAGE_RATIO,
+  FOOTER_CLEARANCE_RATIO,
+  BAND_TEXT_PADDING_TOP_RATIO,
+  BAND_TEXT_PADDING_X_RATIO,
+  BAND_TEXT_PADDING_BOTTOM_RATIO,
+  BAND_TEXT_FONT_SIZE_RATIO,
+  CENTERED_TEXT_FONT_SIZE_RATIO,
+  CENTERED_TEXT_PADDING_X_RATIO,
+  CAPTION_TEXT_FONT_SIZE_RATIO,
+  CAPTION_CHIP_PADDING_Y_RATIO,
+  CAPTION_CHIP_PADDING_X_RATIO,
+  CAPTION_CHIP_RADIUS_RATIO,
+  CAPTION_WRAP_PADDING_TOP_RATIO,
+  CAPTION_WRAP_PADDING_X_RATIO,
+  CAPTION_WRAP_PADDING_BOTTOM_RATIO,
+  FOOTER_FONT_SIZE_RATIO,
+  FOOTER_CHIP_PADDING_Y_RATIO,
+  FOOTER_CHIP_PADDING_X_RATIO,
+  FOOTER_CHIP_RADIUS_RATIO,
+  FOOTER_INSET_X_RATIO,
+  FOOTER_BOTTOM_RATIO,
+} from "@/lib/card-layout";
+
+// This box's frame (.go-cardframe) has `container-type: size`, so `cqw`/`cqh`
+// scale with its own rendered width/height — turning a lib/render.tsx pixel
+// value (defined against CARD_WIDTH/CARD_HEIGHT) into the equivalent
+// container-relative size is just "what fraction of 1080/1350 was that".
+const cqw = (ratio: number) => `${ratio * 100}cqw`;
+const cqh = (ratio: number) => `${ratio * 100}cqh`;
 import type { Card, CardTemplate, Job } from "@/lib/types";
 
 const POLL_MS = 1500;
@@ -25,7 +57,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
       const res = await fetch(`/api/jobs/${id}`, { cache: "no-store" }).catch(() => null);
       if (cancelled) return;
 
-      // A gone job (expired past its 30-min TTL, or a bad id) will never
+      // A gone job (expired past its 1-hour TTL, or a bad id) will never
       // come back — stop and say so instead of polling it forever. Any
       // other failure (network blip, dev server mid-restart) is transient:
       // keep retrying instead of silently going quiet on the user.
@@ -75,10 +107,13 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
 
   async function updateCard(cardId: string, patch: Partial<Card>) {
     if (!job) return;
-    setJob({
-      ...job,
-      cards: job.cards.map((c) => (c.id === cardId ? { ...c, ...patch } : c)),
-    });
+    // Functional form: uploadImage() calls this right after its own
+    // setJob(prev => ...) that appends to availableImages — building off
+    // the closed-over `job` here instead would silently drop that append
+    // (this setJob would still be applied last, replacing it with stale data).
+    setJob((prev) =>
+      prev ? { ...prev, cards: prev.cards.map((c) => (c.id === cardId ? { ...c, ...patch } : c)) } : prev
+    );
     pending.current.set(cardId, { ...pending.current.get(cardId), ...patch });
     clearTimeout(flushTimer.current);
     flushTimer.current = setTimeout(flushPatches, 400);
@@ -118,7 +153,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
     return (
       <Centered>
         <p className="go-lead">This job wasn&apos;t found — it may have expired.</p>
-        <p className="go-note mt-1">Jobs are deleted 30 minutes after creation.</p>
+        <p className="go-note mt-1">Jobs are deleted 1 hour after creation.</p>
         <a href="/create" className="go-btn mt-6">
           Start a new one
         </a>
@@ -165,18 +200,26 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
     return (
       <main className="flex flex-1 flex-col px-5 py-10">
         <div className="mx-auto w-full max-w-sm">
-          <div className="mb-6 flex items-center justify-between">
+          <div className="mb-6 flex items-center justify-between gap-3">
             <h1 className="go-h1">Done</h1>
-            <button
-              onClick={() => {
-                setZipping(true);
-                downloadAllZipped(sorted).finally(() => setZipping(false));
-              }}
-              disabled={zipping}
-              className="go-btn go-btn-sm"
-            >
-              {zipping ? "Zipping…" : "Download all"}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setJob((prev) => (prev ? { ...prev, status: "ready" } : prev))}
+                className="go-btn go-btn-sm go-btn-outline"
+              >
+                Edit
+              </button>
+              <button
+                onClick={() => {
+                  setZipping(true);
+                  downloadAllZipped(sorted).finally(() => setZipping(false));
+                }}
+                disabled={zipping}
+                className="go-btn go-btn-sm"
+              >
+                {zipping ? "Zipping…" : "Download all"}
+              </button>
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             {sorted
@@ -246,7 +289,28 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
           </button>
         </div>
 
-        <div className="go-cardframe aspect-[4/5] h-[65vh] max-w-full">
+        {/* Width (not height) is the constrained dimension: aspect-ratio then
+            always derives a true CARD_WIDTH:CARD_HEIGHT box on any viewport —
+            a fixed h-[65vh]+max-w-full used to fight each other on narrow
+            screens (confirmed: measured 0.635 instead of 0.8). 65 is just the
+            target height in vh at desktop widths, translated to a width via
+            the card's own ratio.
+            The width cap is calc(100vw - 40px) (page's own px-5, ×2), not a
+            plain "100%": this div's parent has no explicit width (it just
+            hugs its content), and a *percentage* width here — 100% of an
+            auto-sized flex parent — left that parent's own intrinsic-size
+            calculation ambiguous, which one real desktop measurement showed
+            resolving to 1304px wide (pure blank flex space) instead of
+            hugging the ~520px card, breaking the 3-column centering
+            (confirmed via getBoundingClientRect on the actual page). A
+            viewport-relative cap sidesteps that parent entirely. */}
+        <div
+          className="go-cardframe"
+          style={{
+            aspectRatio: `${CARD_WIDTH} / ${CARD_HEIGHT}`,
+            width: `min(${65 * (CARD_WIDTH / CARD_HEIGHT)}vh, calc(100vw - 40px))`,
+          }}
+        >
           <CardPreview
             card={card}
             sourceUrl={job.sourceUrl}
@@ -337,7 +401,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
           onChange={(textColor) => updateCard(card.id, { textColor })}
         />
         <ColorField
-          label={card.template === "image-full" ? "Caption background" : "Background"}
+          label="Background"
           value={card.bgColor}
           onChange={(bgColor) => updateCard(card.id, { bgColor })}
         />
@@ -362,11 +426,15 @@ function AutoTextarea({
   value,
   onChange,
   color,
+  fontSize,
   className,
 }: {
   value: string;
   onChange: (v: string) => void;
   color: string;
+  // cqw string (e.g. "3.889cqw") — matches lib/render.tsx's fontSize for
+  // this template exactly, scaled to however big the preview is displayed.
+  fontSize: string;
   className?: string;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -374,8 +442,23 @@ function AutoTextarea({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
+    const resize = () => {
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    resize();
+    // fontSize is in cqw (container-query units, see .go-cardframe's
+    // container-type in globals.css) — its actual px value, and so this
+    // textarea's wrap width and scrollHeight, only settle once the browser
+    // finishes resolving container queries, which lands in a layout pass
+    // *after* this effect's own synchronous resize() call (confirmed: read
+    // straight after resize(), scrollHeight/offsetHeight measured 0). A
+    // ResizeObserver re-fires whenever the element's actual box size changes
+    // for any reason — including that later container-query pass, and any
+    // later window resize — so it self-corrects instead of guessing a delay.
+    const observer = new ResizeObserver(resize);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [value]);
 
   // Focus with the caret already blinking at the end of the text, so it's
@@ -394,8 +477,8 @@ function AutoTextarea({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       rows={1}
-      className={`cursor-text resize-none overflow-hidden border-none bg-transparent text-sm font-bold leading-snug outline-none ${className ?? ""}`}
-      style={{ color }}
+      className={`cursor-text resize-none overflow-hidden border-none bg-transparent font-bold outline-none ${className ?? ""}`}
+      style={{ color, fontSize, lineHeight: 1.35 }}
     />
   );
 }
@@ -431,8 +514,26 @@ function CardPreview({
   const onImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) =>
     setNaturalSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight });
 
+  // Text size matches lib/render.tsx's fontSize for this exact template — a
+  // fixed text-sm (14px) here used to look right only when the preview
+  // frame happened to be ~1080px wide; cqw scales with however big the
+  // frame is actually displayed (see card-layout.ts's comment on these
+  // ratios, and .go-cardframe's container-type in globals.css).
+  const textFontSizeRatio = !hasImage
+    ? CENTERED_TEXT_FONT_SIZE_RATIO
+    : isBand
+    ? BAND_TEXT_FONT_SIZE_RATIO
+    : CAPTION_TEXT_FONT_SIZE_RATIO;
+
   const textArea = (
-    <AutoTextarea key={card.id} value={card.text} onChange={onTextChange} color={card.textColor} className="w-full" />
+    <AutoTextarea
+      key={card.id}
+      value={card.text}
+      onChange={onTextChange}
+      color={card.textColor}
+      fontSize={cqw(textFontSizeRatio)}
+      className="w-full"
+    />
   );
 
   // Same source label shown by the final PNG render (lib/render.tsx) — the
@@ -444,12 +545,23 @@ function CardPreview({
   // Pinned to the card's bottom edge regardless of layout — same as
   // lib/render.tsx's absolutely-positioned footer — so it never drifts up
   // with short text. Pill chips (not plain text) so it stays legible
-  // whether it lands over an image or a flat background.
+  // whether it lands over an image or a flat background. Inset/size all in
+  // cqw/cqh (left/right and the chip's own box resolve against width, bottom
+  // against height — same split lib/render.tsx's footer uses).
   const footer = (
-    <div className="absolute inset-x-3 bottom-3 flex items-center justify-between gap-2">
+    <div
+      className="absolute flex items-center justify-between gap-2"
+      style={{ left: cqw(FOOTER_INSET_X_RATIO), right: cqw(FOOTER_INSET_X_RATIO), bottom: cqh(FOOTER_BOTTOM_RATIO) }}
+    >
       <div
-        className="truncate rounded-md px-2 py-1 text-[11px] opacity-85"
-        style={{ backgroundColor: card.bgColor, color: card.textColor }}
+        className="truncate opacity-85"
+        style={{
+          backgroundColor: card.bgColor,
+          color: card.textColor,
+          fontSize: cqw(FOOTER_FONT_SIZE_RATIO),
+          borderRadius: cqw(FOOTER_CHIP_RADIUS_RATIO),
+          padding: `${cqw(FOOTER_CHIP_PADDING_Y_RATIO)} ${cqw(FOOTER_CHIP_PADDING_X_RATIO)}`,
+        }}
       >
         {sourceLabel}
       </div>
@@ -459,18 +571,51 @@ function CardPreview({
   let content: React.ReactNode;
 
   if (!hasImage) {
+    // paddingBottom reserves the same footer-clearance zone lib/render.tsx
+    // does (as a %, since this box's pixel height varies with viewport) —
+    // plain justify-center with no reservation let long text grow past both
+    // the card's top edge and into the footer at the bottom (confirmed).
     content = (
-      <div className="flex h-full w-full flex-col justify-center p-4" style={{ backgroundColor: card.bgColor }}>
+      <div
+        className="flex h-full w-full flex-col justify-center"
+        style={{
+          backgroundColor: card.bgColor,
+          padding: `0 ${cqw(CENTERED_TEXT_PADDING_X_RATIO)}`,
+          paddingBottom: `${FOOTER_CLEARANCE_RATIO * 100}%`,
+        }}
+      >
         {textArea}
       </div>
     );
   } else if (isBand) {
+    // Matches lib/render.tsx's band layout exactly: the image flexes to
+    // fill whatever the text doesn't need (min-height from the same shared
+    // MIN_BAND_IMAGE_RATIO, not a hand-matched copy of it) — a fixed h-[58%]
+    // here used to leave this preview showing a different crop/gap than the
+    // real PNG whenever text was short.
     const imageEl = (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={card.imageUrl!} alt="" onLoad={onImageLoad} className={`h-[58%] w-full ${imageFitClass}`} />
+      <img
+        src={card.imageUrl!}
+        alt=""
+        onLoad={onImageLoad}
+        className={`w-full flex-1 ${imageFitClass}`}
+        style={{ minHeight: `${MIN_BAND_IMAGE_RATIO * 100}%` }}
+      />
     );
     const textEl = (
-      <div className="flex flex-1 flex-col justify-start p-3" style={{ backgroundColor: card.bgColor }}>
+      <div
+        className="flex flex-shrink-0 flex-col justify-start"
+        style={{
+          backgroundColor: card.bgColor,
+          // Matches lib/render.tsx's band text padding exactly (as %, this
+          // box's pixel height varies with viewport) — a plain p-3 (12px)
+          // here used to leave far less footer clearance than the real PNG
+          // reserves, so ordinary (even unedited) text could overlap the
+          // footer chip in the preview when it wouldn't in the final render.
+          padding: `${BAND_TEXT_PADDING_TOP_RATIO * 100}% ${BAND_TEXT_PADDING_X_RATIO * 100}% ${BAND_TEXT_PADDING_BOTTOM_RATIO * 100}%`,
+        }}
+      >
         {textArea}
       </div>
     );
@@ -507,7 +652,9 @@ function CardPreview({
         className={`flex h-full w-full flex-col ${captionAtTop ? "justify-start" : "justify-end"}`}
         style={{
           backgroundColor: card.bgColor,
-          padding: captionAtTop ? "16px 16px 0 16px" : "0 16px 48px 16px",
+          padding: captionAtTop
+            ? `${cqw(CAPTION_WRAP_PADDING_TOP_RATIO)} ${cqw(CAPTION_WRAP_PADDING_X_RATIO)} 0 ${cqw(CAPTION_WRAP_PADDING_X_RATIO)}`
+            : `0 ${cqw(CAPTION_WRAP_PADDING_X_RATIO)} ${cqw(CAPTION_WRAP_PADDING_BOTTOM_RATIO)} ${cqw(CAPTION_WRAP_PADDING_X_RATIO)}`,
         }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -517,7 +664,14 @@ function CardPreview({
           onLoad={onImageLoad}
           className={`absolute inset-0 h-full w-full ${imageFitClass}`}
         />
-        <div className="relative w-full rounded-2xl p-4" style={{ backgroundColor: card.bgColor }}>
+        <div
+          className="relative w-full"
+          style={{
+            backgroundColor: card.bgColor,
+            borderRadius: cqw(CAPTION_CHIP_RADIUS_RATIO),
+            padding: `${cqw(CAPTION_CHIP_PADDING_Y_RATIO)} ${cqw(CAPTION_CHIP_PADDING_X_RATIO)}`,
+          }}
+        >
           {textArea}
         </div>
       </div>

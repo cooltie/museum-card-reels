@@ -22,6 +22,22 @@
   font-display: swap;
 }
 
+/* The exact same two files lib/render.tsx hands satori for the PNG (see its
+   loadFonts()) — the review preview otherwise inherits the site's own body
+   font (Futura PT / Jost above), which isn't what ends up in the download. */
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/Inter-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/Inter-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+
 :root {
   --go-ink: #000000;
   --go-paper: #ffffff;
@@ -146,6 +162,16 @@ body {
 .go-btn-noarrow::after {
   content: none;
 }
+.go-btn-outline {
+  background: none;
+  color: var(--go-ink);
+  box-shadow: inset 0 0 0 1px var(--go-ink);
+}
+.go-btn-outline:hover:not(:disabled) {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--go-indigo);
+  color: var(--go-indigo);
+}
 
 /* ---------- form controls ---------- */
 .go-input {
@@ -269,6 +295,18 @@ body {
 .go-cardframe {
   outline: 2px solid var(--go-ink);
   overflow: hidden;
+  /* lib/render.tsx sets fontFamily: "Inter" on the whole PNG — without this
+     the card text here falls back to the site's own body font (Futura PT /
+     Jost), which isn't what a downloaded card actually looks like. */
+  font-family: "Inter", sans-serif;
+  /* Lets descendants size themselves in cqw/cqh (this box's own rendered
+     width/height) instead of fixed px — so text/padding/radii stay in the
+     same proportion to the card at any display size, matching the fixed-px
+     values lib/render.tsx bakes into the 1080x1350 PNG. Safe with `size`
+     (not just `inline-size`): the frame always has an explicit width (inline
+     style) and a height derived from aspect-ratio, so containment never
+     collapses it to zero. */
+  container-type: size;
 }
 
 /* Brand hexagon loader: the fill is clip-path'd to the outline's silhouette,

@@ -8,7 +8,7 @@ import type { Job } from "./types";
 
 const jobs = new Map<string, Job>();
 
-const TTL_MS = 30 * 60 * 1000; // auto-expire jobs + files 30 min after creation
+const TTL_MS = 60 * 60 * 1000; // auto-expire jobs + files 1 hour after creation
 
 export const STORAGE_DIR =
   process.env.STORAGE_DIR ?? path.join(process.cwd(), ".storage");

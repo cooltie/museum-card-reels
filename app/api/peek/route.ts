@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { parseSource } from "@/lib/parse";
+import { parsedSourceFromOwnPageUrl } from "@/lib/telegram-pages";
 import { suggestCardCount } from "@/lib/card-count";
 import { logParseEvent } from "@/lib/log";
 
@@ -12,7 +13,7 @@ export async function POST(req: NextRequest) {
   }
   const startedAt = Date.now();
   try {
-    const parsed = await parseSource(url);
+    const parsed = parsedSourceFromOwnPageUrl(url) ?? (await parseSource(url));
     const words = parsed.text.split(/\s+/).filter(Boolean).length;
     logParseEvent({
       url,

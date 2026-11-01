@@ -11,7 +11,7 @@ export default function Home() {
         </p>
         <p className="go-note">
           Cards are kept only until you download them and are deleted
-          automatically after 30 minutes — we don&apos;t store anything
+          automatically after 1 hour — we don&apos;t store anything
           long-term.
         </p>
         <Link href="/create" className="go-btn mt-2 w-full">

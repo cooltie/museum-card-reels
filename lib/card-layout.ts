@@ -1,0 +1,106 @@
+// Layout numbers shared between the server-side PNG render (lib/render.tsx,
+// via satori/Yoga) and the browser review preview (app/jobs/[id]/page.tsx,
+// real DOM/CSS) — two different rendering engines that can't literally share
+// one function, but must agree on these exact ratios or the two visibly
+// disagree (this has already happened twice: the card's aspect ratio, and
+// the band layout's min image height).
+export const CARD_WIDTH = 1080;
+export const CARD_HEIGHT = 1350; // 4:5 — Instagram/TikTok carousel ratio
+
+// Below this, an image-top/image-bottom card's photo has been squeezed to
+// nothing by long text (lib/render.tsx's flex: 1 fill).
+export const MIN_BAND_IMAGE_HEIGHT = 300;
+export const MIN_BAND_IMAGE_RATIO = MIN_BAND_IMAGE_HEIGHT / CARD_HEIGHT;
+
+// Reserved space above the absolutely-positioned footer (source-link chip)
+// that text must never render into. Every other template already builds
+// this in via padding on a top/bottom-anchored text block; the "white"
+// (no-image) template centers its text across the *whole* card instead, with
+// no reservation at all — confirmed: with enough manually-typed text it
+// grows symmetrically past both the top edge and into the footer at the
+// bottom. Matches the 140px bottom padding the image-full caption chip
+// already uses for the same purpose.
+export const FOOTER_CLEARANCE = 140;
+// CSS quirk: a `padding` percentage — top/bottom included — always resolves
+// against the containing block's WIDTH, never its height (unlike `height`/
+// `min-height`, which do use height). This box is always a fixed 4:5 ratio
+// though, so scaling by CARD_WIDTH still lands on the right pixel value once
+// the percentage is applied (uniform scaling: widthScale === heightScale).
+// Dividing by CARD_HEIGHT here would silently render short on any box that
+// isn't exactly 1350px tall.
+export const FOOTER_CLEARANCE_RATIO = FOOTER_CLEARANCE / CARD_WIDTH;
+
+// The band (image-top/image-bottom) layout's text block padding. The review
+// preview used a plain, unrelated p-3 (12px bottom) here instead of a real
+// reservation — confirmed on a real default (unedited) card: text sat
+// essentially flush against the footer chip (measured ~0px gap), on the
+// very first card.
+// Bottom reuses FOOTER_CLEARANCE rather than a smaller band-specific number:
+// a first attempt at a smaller value (96px) turned out to leave only ~19px
+// of clearance at full card scale once the footer chip's own height was
+// accounted for — technically non-overlapping but not a real safety margin.
+// FOOTER_CLEARANCE is the number already proven (by an actual stress test,
+// 2000+ characters) to hold up.
+export const BAND_TEXT_PADDING_TOP = 48;
+export const BAND_TEXT_PADDING_X = 64;
+export const BAND_TEXT_PADDING_BOTTOM = FOOTER_CLEARANCE;
+// All three as %-of-width (see FOOTER_CLEARANCE_RATIO comment above) —
+// including the top/bottom ones, despite the names.
+export const BAND_TEXT_PADDING_TOP_RATIO = BAND_TEXT_PADDING_TOP / CARD_WIDTH;
+export const BAND_TEXT_PADDING_X_RATIO = BAND_TEXT_PADDING_X / CARD_WIDTH;
+export const BAND_TEXT_PADDING_BOTTOM_RATIO = BAND_TEXT_PADDING_BOTTOM / CARD_WIDTH;
+
+// Every pixel value below is the exact number lib/render.tsx passes to
+// satori — the review preview (app/jobs/[id]/page.tsx) used its own
+// hand-picked Tailwind sizes (text-sm, p-4, rounded-md, …) instead of these,
+// which only happen to look right when the preview happens to be displayed
+// at 1080px wide. At any other size (the preview scales with viewport height
+// — see the review page's own comment on its card frame width) a fixed-px
+// class drifts out of proportion with the card, so the downloaded PNG comes
+// out with visibly different type sizes / chip padding than what was edited.
+// The preview's card frame has `container-type: size` (globals.css) so these
+// ratios can be applied there as cqw/cqh — container-query units scale with
+// the frame's own rendered size the same way these px values scale with
+// CARD_WIDTH/CARD_HEIGHT here, at any display size.
+export const BAND_TEXT_FONT_SIZE = 31;
+export const BAND_TEXT_FONT_SIZE_RATIO = BAND_TEXT_FONT_SIZE / CARD_WIDTH;
+
+export const CENTERED_TEXT_FONT_SIZE = 31; // "white" (no-image) template
+export const CENTERED_TEXT_FONT_SIZE_RATIO = CENTERED_TEXT_FONT_SIZE / CARD_WIDTH;
+export const CENTERED_TEXT_PADDING_X = 64;
+export const CENTERED_TEXT_PADDING_X_RATIO = CENTERED_TEXT_PADDING_X / CARD_WIDTH;
+
+// Reels-style caption chip (image-full / image-full-top overlay).
+export const CAPTION_TEXT_FONT_SIZE = 31;
+export const CAPTION_TEXT_FONT_SIZE_RATIO = CAPTION_TEXT_FONT_SIZE / CARD_WIDTH;
+export const CAPTION_CHIP_PADDING_Y = 32;
+export const CAPTION_CHIP_PADDING_Y_RATIO = CAPTION_CHIP_PADDING_Y / CARD_WIDTH;
+export const CAPTION_CHIP_PADDING_X = 36;
+export const CAPTION_CHIP_PADDING_X_RATIO = CAPTION_CHIP_PADDING_X / CARD_WIDTH;
+export const CAPTION_CHIP_RADIUS = 32;
+export const CAPTION_CHIP_RADIUS_RATIO = CAPTION_CHIP_RADIUS / CARD_WIDTH;
+// The chip's own outer margin from the card edge — top-anchored (caption at
+// top) vs bottom-anchored (needs the same footer clearance as everything
+// else, see FOOTER_CLEARANCE above).
+export const CAPTION_WRAP_PADDING_TOP = 72;
+export const CAPTION_WRAP_PADDING_TOP_RATIO = CAPTION_WRAP_PADDING_TOP / CARD_WIDTH;
+export const CAPTION_WRAP_PADDING_X = 48;
+export const CAPTION_WRAP_PADDING_X_RATIO = CAPTION_WRAP_PADDING_X / CARD_WIDTH;
+export const CAPTION_WRAP_PADDING_BOTTOM = 110;
+export const CAPTION_WRAP_PADDING_BOTTOM_RATIO = CAPTION_WRAP_PADDING_BOTTOM / CARD_WIDTH;
+
+// Footer source-link chip.
+export const FOOTER_FONT_SIZE = 24;
+export const FOOTER_FONT_SIZE_RATIO = FOOTER_FONT_SIZE / CARD_WIDTH;
+export const FOOTER_CHIP_PADDING_Y = 4;
+export const FOOTER_CHIP_PADDING_Y_RATIO = FOOTER_CHIP_PADDING_Y / CARD_WIDTH;
+export const FOOTER_CHIP_PADDING_X = 12;
+export const FOOTER_CHIP_PADDING_X_RATIO = FOOTER_CHIP_PADDING_X / CARD_WIDTH;
+export const FOOTER_CHIP_RADIUS = 8;
+export const FOOTER_CHIP_RADIUS_RATIO = FOOTER_CHIP_RADIUS / CARD_WIDTH;
+export const FOOTER_INSET_X = 64; // left/right — resolves against width
+export const FOOTER_INSET_X_RATIO = FOOTER_INSET_X / CARD_WIDTH;
+// bottom resolves against the containing block's HEIGHT (unlike padding —
+// see the FOOTER_CLEARANCE_RATIO comment above, which is the opposite case).
+export const FOOTER_BOTTOM = 40;
+export const FOOTER_BOTTOM_RATIO = FOOTER_BOTTOM / CARD_HEIGHT;
