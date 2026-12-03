@@ -7,7 +7,9 @@ import { fetchImage, getImageMeta, isLargeEnough, toRenderSize, toSatoriSafe, ty
 import { STORAGE_DIR } from "./store";
 import {
   CARD_WIDTH as WIDTH,
-  CARD_HEIGHT as HEIGHT,
+  cardHeight,
+  safeInsets,
+  type CardFormat,
   MIN_BAND_IMAGE_HEIGHT,
   FOOTER_CLEARANCE,
   BAND_TEXT_PADDING_TOP,
@@ -140,11 +142,21 @@ function decodeSourceUrl(url: string): string {
   }
 }
 
-export async function renderCard(card: Card, sourceUrl: string): Promise<Buffer> {
+export async function renderCard(card: Card, sourceUrl: string, format?: CardFormat): Promise<Buffer> {
+  const HEIGHT = cardHeight(format);
+  // Platform-UI zones text must stay out of (all zeros for 4:5).
+  const safe = safeInsets(format);
   const sourceLabel = decodeSourceUrl(sourceUrl);
   const rendered = card.imageUrl ? await loadRenderImage(card.imageUrl) : null;
   const imageDataUri = rendered?.dataUri ?? null;
   const imageFit = rendered?.fit ?? "cover";
+  // Same object-position math as CSS (satori's cover branch offsets by
+  // pct × (box − image)), so the review screen's drag-to-reframe matches.
+  const imagePosition = `${card.imagePosition?.x ?? 50}% ${card.imagePosition?.y ?? 50}%`;
+  // Zoom = scale around that same point, inside an overflow-hidden box.
+  const imageZoom = card.imageZoom ?? 1;
+  const zoomStyle =
+    imageZoom !== 1 ? { transform: `scale(${imageZoom})`, transformOrigin: imagePosition } : {};
   const hasImage = card.template !== "white" && !!imageDataUri;
   // "band" layouts put the image in a strip with text on a flat bg.color
   // plate below/above it; "full" overlays a Reels-style caption chip
@@ -176,8 +188,12 @@ export async function renderCard(card: Card, sourceUrl: string): Promise<Buffer>
         flexShrink: 0,
         // Bottom padding always clears the absolutely-positioned footer
         // (source label) — long text must never run into it.
+        // The text plate touches the card's top edge in image-bottom and its
+        // bottom edge in image-top — only that side needs the safe inset.
         padding: isBand
-          ? `${BAND_TEXT_PADDING_TOP}px ${BAND_TEXT_PADDING_X}px ${BAND_TEXT_PADDING_BOTTOM}px ${BAND_TEXT_PADDING_X}px`
+          ? `${BAND_TEXT_PADDING_TOP + (imageOnTop ? 0 : safe.top)}px ${BAND_TEXT_PADDING_X + safe.right}px ${
+              BAND_TEXT_PADDING_BOTTOM + (imageOnTop ? safe.bottom : 0)
+            }px ${BAND_TEXT_PADDING_X}px`
           : "72px 64px 140px 64px",
       }}
     >
@@ -198,7 +214,13 @@ export async function renderCard(card: Card, sourceUrl: string): Promise<Buffer>
   // Plain "white" template (no image at all): text sits vertically centered
   // on the flat bg.color, not pinned to the bottom like the image layouts.
   const centeredTextBlock = (
-    <div style={{ display: "flex", flexDirection: "column", padding: `0 ${CENTERED_TEXT_PADDING_X}px` }}>
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        padding: `0 ${CENTERED_TEXT_PADDING_X + safe.right}px 0 ${CENTERED_TEXT_PADDING_X}px`,
+      }}
+    >
       <div
         style={{
           fontSize: CENTERED_TEXT_FONT_SIZE,
@@ -224,8 +246,8 @@ export async function renderCard(card: Card, sourceUrl: string): Promise<Buffer>
         display: "flex",
         flexDirection: "column",
         padding: captionAtTop
-          ? `${CAPTION_WRAP_PADDING_TOP}px ${CAPTION_WRAP_PADDING_X}px 0 ${CAPTION_WRAP_PADDING_X}px`
-          : `0 ${CAPTION_WRAP_PADDING_X}px ${CAPTION_WRAP_PADDING_BOTTOM}px ${CAPTION_WRAP_PADDING_X}px`,
+          ? `${CAPTION_WRAP_PADDING_TOP + safe.top}px ${CAPTION_WRAP_PADDING_X + safe.right}px 0 ${CAPTION_WRAP_PADDING_X}px`
+          : `0 ${CAPTION_WRAP_PADDING_X + safe.right}px ${CAPTION_WRAP_PADDING_BOTTOM + safe.bottom}px ${CAPTION_WRAP_PADDING_X}px`,
       }}
     >
       <div
@@ -253,6 +275,37 @@ export async function renderCard(card: Card, sourceUrl: string): Promise<Buffer>
     </div>
   );
 
+  // Band image: the box flexes to fill what the text leaves (min height
+  // kept), and clips the zoomed image inside it.
+  const bandImage = (
+    <div
+      style={{
+        display: "flex",
+        position: "relative",
+        overflow: "hidden",
+        width: WIDTH,
+        flex: 1,
+        minHeight: MIN_BAND_IMAGE_HEIGHT,
+      }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={imageDataUri!}
+        alt=""
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: "100%",
+          height: "100%",
+          objectFit: imageFit,
+          objectPosition: imagePosition,
+          ...zoomStyle,
+        }}
+      />
+    </div>
+  );
+
   const footerChip = (label: string) => (
     <div
       style={{
@@ -274,6 +327,7 @@ export async function renderCard(card: Card, sourceUrl: string): Promise<Buffer>
         display: "flex",
         flexDirection: "column",
         position: "relative",
+        overflow: "hidden",
         backgroundColor: card.bgColor,
         fontFamily: "Inter",
       }}
@@ -283,7 +337,16 @@ export async function renderCard(card: Card, sourceUrl: string): Promise<Buffer>
         <img
           src={imageDataUri!}
           alt=""
-          style={{ position: "absolute", top: 0, left: 0, width: WIDTH, height: HEIGHT, objectFit: imageFit }}
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            width: WIDTH,
+            height: HEIGHT,
+            objectFit: imageFit,
+            objectPosition: imagePosition,
+            ...zoomStyle,
+          }}
         />
       )}
       {isOverlay && (
@@ -298,23 +361,9 @@ export async function renderCard(card: Card, sourceUrl: string): Promise<Buffer>
         // height: HEIGHT makes this the full card (it's the only flow
         // child), so the image's flex: 1 below has real slack to fill.
         <div style={{ display: "flex", flexDirection: "column", height: HEIGHT }}>
-          {imageOnTop && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={imageDataUri!}
-              alt=""
-              style={{ display: "flex", width: WIDTH, flex: 1, minHeight: MIN_BAND_IMAGE_HEIGHT, objectFit: imageFit }}
-            />
-          )}
+          {imageOnTop && bandImage}
           {textBlock}
-          {!imageOnTop && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={imageDataUri!}
-              alt=""
-              style={{ display: "flex", width: WIDTH, flex: 1, minHeight: MIN_BAND_IMAGE_HEIGHT, objectFit: imageFit }}
-            />
-          )}
+          {!imageOnTop && bandImage}
         </div>
       )}
 
@@ -331,7 +380,8 @@ export async function renderCard(card: Card, sourceUrl: string): Promise<Buffer>
             flexDirection: "column",
             flex: 1,
             justifyContent: "center",
-            paddingBottom: FOOTER_CLEARANCE,
+            paddingTop: safe.top,
+            paddingBottom: FOOTER_CLEARANCE + safe.bottom,
           }}
         >
           {centeredTextBlock}
@@ -341,9 +391,9 @@ export async function renderCard(card: Card, sourceUrl: string): Promise<Buffer>
       <div
         style={{
           position: "absolute",
-          bottom: FOOTER_BOTTOM,
+          bottom: FOOTER_BOTTOM + safe.bottom,
           left: FOOTER_INSET_X,
-          right: FOOTER_INSET_X,
+          right: FOOTER_INSET_X + safe.right,
           display: "flex",
           justifyContent: "space-between",
         }}

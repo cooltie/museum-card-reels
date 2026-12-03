@@ -5,12 +5,43 @@
 // disagree (this has already happened twice: the card's aspect ratio, and
 // the band layout's min image height).
 export const CARD_WIDTH = 1080;
-export const CARD_HEIGHT = 1350; // 4:5 — Instagram/TikTok carousel ratio
+export const CARD_HEIGHT = 1350; // 4:5 — Instagram carousel ratio (the default)
+
+// Output formats. Width is always CARD_WIDTH, so every px value below (and
+// every *_RATIO, which is px / CARD_WIDTH) stays valid for both — only the
+// height and the safe-zone insets change.
+export type CardFormat = "4:5" | "9:16";
+export const DEFAULT_CARD_FORMAT: CardFormat = "4:5";
+export const CARD_FORMATS: CardFormat[] = ["4:5", "9:16"];
+
+// Extra space (px, on top of each template's own padding) that text and the
+// footer chip keep clear of, because the platform draws its own UI over the
+// image there. 9:16 is TikTok full-screen: tabs on top, username/caption/
+// music at the bottom, the like/comment column on the right. Rough numbers
+// from TikTok's commonly cited safe zones — not measured against the app.
+// Images still bleed under these zones; only text moves.
+export type SafeInsets = { top: number; right: number; bottom: number };
+export const FORMAT_SPECS: Record<CardFormat, { height: number; safe: SafeInsets; label: string }> = {
+  "4:5": { height: CARD_HEIGHT, safe: { top: 0, right: 0, bottom: 0 }, label: "Instagram 4:5" },
+  "9:16": { height: 1920, safe: { top: 150, right: 80, bottom: 380 }, label: "TikTok 9:16" },
+};
+
+export function cardHeight(format: CardFormat = DEFAULT_CARD_FORMAT): number {
+  return FORMAT_SPECS[format].height;
+}
+export function safeInsets(format: CardFormat = DEFAULT_CARD_FORMAT): SafeInsets {
+  return FORMAT_SPECS[format].safe;
+}
 
 // Below this, an image-top/image-bottom card's photo has been squeezed to
 // nothing by long text (lib/render.tsx's flex: 1 fill).
 export const MIN_BAND_IMAGE_HEIGHT = 300;
-export const MIN_BAND_IMAGE_RATIO = MIN_BAND_IMAGE_HEIGHT / CARD_HEIGHT;
+
+// Image zoom on top of "cover" fit (1 = just covers the box).
+export const MIN_IMAGE_ZOOM = 1;
+export const MAX_IMAGE_ZOOM = 3;
+// As a fraction of WIDTH (use as cqw), so it holds for every format.
+export const MIN_BAND_IMAGE_RATIO = MIN_BAND_IMAGE_HEIGHT / CARD_WIDTH;
 
 // Reserved space above the absolutely-positioned footer (source-link chip)
 // that text must never render into. Every other template already builds
@@ -100,7 +131,7 @@ export const FOOTER_CHIP_RADIUS = 8;
 export const FOOTER_CHIP_RADIUS_RATIO = FOOTER_CHIP_RADIUS / CARD_WIDTH;
 export const FOOTER_INSET_X = 64; // left/right — resolves against width
 export const FOOTER_INSET_X_RATIO = FOOTER_INSET_X / CARD_WIDTH;
-// bottom resolves against the containing block's HEIGHT (unlike padding —
-// see the FOOTER_CLEARANCE_RATIO comment above, which is the opposite case).
+// Fraction of WIDTH, applied as cqw (uniform scaling makes that the same
+// pixel distance as a height-relative value, and it holds for every format).
 export const FOOTER_BOTTOM = 40;
-export const FOOTER_BOTTOM_RATIO = FOOTER_BOTTOM / CARD_HEIGHT;
+export const FOOTER_BOTTOM_RATIO = FOOTER_BOTTOM / CARD_WIDTH;

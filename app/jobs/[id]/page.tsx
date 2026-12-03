@@ -5,28 +5,35 @@ import JSZip from "jszip";
 import { MIN_DIMENSION } from "@/lib/constants";
 import {
   CARD_WIDTH,
-  CARD_HEIGHT,
+  CARD_FORMATS,
+  DEFAULT_CARD_FORMAT,
+  FORMAT_SPECS,
+  cardHeight,
+  safeInsets,
+  type CardFormat,
   MIN_BAND_IMAGE_RATIO,
-  FOOTER_CLEARANCE_RATIO,
-  BAND_TEXT_PADDING_TOP_RATIO,
-  BAND_TEXT_PADDING_X_RATIO,
-  BAND_TEXT_PADDING_BOTTOM_RATIO,
+  MIN_IMAGE_ZOOM,
+  MAX_IMAGE_ZOOM,
+  FOOTER_CLEARANCE,
+  BAND_TEXT_PADDING_TOP,
+  BAND_TEXT_PADDING_X,
+  BAND_TEXT_PADDING_BOTTOM,
+  CAPTION_WRAP_PADDING_TOP,
+  CAPTION_WRAP_PADDING_X,
+  CAPTION_WRAP_PADDING_BOTTOM,
+  CENTERED_TEXT_PADDING_X,
+  FOOTER_INSET_X,
+  FOOTER_BOTTOM,
   BAND_TEXT_FONT_SIZE_RATIO,
   CENTERED_TEXT_FONT_SIZE_RATIO,
-  CENTERED_TEXT_PADDING_X_RATIO,
   CAPTION_TEXT_FONT_SIZE_RATIO,
   CAPTION_CHIP_PADDING_Y_RATIO,
   CAPTION_CHIP_PADDING_X_RATIO,
   CAPTION_CHIP_RADIUS_RATIO,
-  CAPTION_WRAP_PADDING_TOP_RATIO,
-  CAPTION_WRAP_PADDING_X_RATIO,
-  CAPTION_WRAP_PADDING_BOTTOM_RATIO,
   FOOTER_FONT_SIZE_RATIO,
   FOOTER_CHIP_PADDING_Y_RATIO,
   FOOTER_CHIP_PADDING_X_RATIO,
   FOOTER_CHIP_RADIUS_RATIO,
-  FOOTER_INSET_X_RATIO,
-  FOOTER_BOTTOM_RATIO,
 } from "@/lib/card-layout";
 
 // This box's frame (.go-cardframe) has `container-type: size`, so `cqw`/`cqh`
@@ -34,7 +41,9 @@ import {
 // value (defined against CARD_WIDTH/CARD_HEIGHT) into the equivalent
 // container-relative size is just "what fraction of 1080/1350 was that".
 const cqw = (ratio: number) => `${ratio * 100}cqw`;
-const cqh = (ratio: number) => `${ratio * 100}cqh`;
+// A lib/render.tsx px value (at CARD_WIDTH) as cqw — width and height scale
+// uniformly, so this is right for vertical distances too, in every format.
+const px = (n: number) => cqw(n / CARD_WIDTH);
 import type { Card, CardTemplate, Job } from "@/lib/types";
 
 const POLL_MS = 1500;
@@ -119,6 +128,16 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
     flushTimer.current = setTimeout(flushPatches, 400);
   }
 
+  // Job-level, so it's saved straight away rather than batched with card edits.
+  function setFormat(format: CardFormat) {
+    setJob((prev) => (prev ? { ...prev, format } : prev));
+    fetch(`/api/jobs/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ format }),
+    });
+  }
+
   async function uploadImage(cardId: string, currentTemplate: CardTemplate, file: File) {
     setUploading(true);
     setUploadError(null);
@@ -131,6 +150,8 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
       setJob((prev) => (prev ? { ...prev, availableImages: [...prev.availableImages, data.url] } : prev));
       await updateCard(cardId, {
         imageUrl: data.url,
+        imagePosition: null,
+        imageZoom: null,
         template: currentTemplate === "white" ? "image-full" : currentTemplate,
       });
     } catch (err) {
@@ -195,13 +216,19 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
     );
   }
 
+  const format = job.format ?? DEFAULT_CARD_FORMAT;
+  const height = cardHeight(format);
+
   if (job.status === "done") {
     const sorted = job.cards.slice().sort((a, b) => a.index - b.index);
     return (
       <main className="flex flex-1 flex-col px-5 py-10">
         <div className="mx-auto w-full max-w-sm">
           <div className="mb-6 flex items-center justify-between gap-3">
-            <h1 className="go-h1">Done</h1>
+            <div>
+              <h1 className="go-h1">Done</h1>
+              <p className="go-note">{FORMAT_SPECS[format].label}</p>
+            </div>
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setJob((prev) => (prev ? { ...prev, status: "ready" } : prev))}
@@ -229,7 +256,8 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
                   <img
                     src={card.renderUrl ?? ""}
                     alt={`Card ${card.index + 1}`}
-                    className="aspect-[4/5] w-full object-cover"
+                    className="w-full object-cover"
+                    style={{ aspectRatio: `${CARD_WIDTH} / ${height}` }}
                   />
                   <a
                     href={card.renderUrl ?? "#"}
@@ -307,19 +335,41 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
         <div
           className="go-cardframe"
           style={{
-            aspectRatio: `${CARD_WIDTH} / ${CARD_HEIGHT}`,
-            width: `min(${65 * (CARD_WIDTH / CARD_HEIGHT)}vh, calc(100vw - 40px))`,
+            aspectRatio: `${CARD_WIDTH} / ${height}`,
+            width: `min(${65 * (CARD_WIDTH / height)}vh, calc(100vw - 40px))`,
           }}
         >
           <CardPreview
             card={card}
             sourceUrl={job.sourceUrl}
+            format={format}
             onTextChange={(text) => updateCard(card.id, { text })}
+            onImagePositionChange={(imagePosition) => updateCard(card.id, { imagePosition })}
           />
         </div>
       </div>
 
       <div className="go-plate flex flex-col gap-4 lg:w-72 lg:flex-shrink-0">
+        <div className="flex flex-col gap-1">
+          <span className="go-label">Format</span>
+          <div className="flex gap-2">
+            {CARD_FORMATS.map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setFormat(f)}
+                aria-pressed={format === f}
+                className={`go-btn go-btn-sm go-btn-noarrow min-w-0 flex-1 !px-3 ${format === f ? "" : "go-btn-outline"}`}
+              >
+                {FORMAT_SPECS[f].label}
+              </button>
+            ))}
+          </div>
+          <p className="text-[10px] text-indigo">
+            Applies to all cards. {format === "9:16" && "Dashed area: TikTok's buttons and caption cover the rest."}
+          </p>
+        </div>
+
         <div className="flex flex-col gap-1">
           <span className="go-label">Layout</span>
           <div className="flex flex-wrap gap-2">
@@ -358,6 +408,8 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
                 onClick={() =>
                   updateCard(card.id, {
                     imageUrl: url,
+                    imagePosition: null,
+                    imageZoom: null,
                     template: card.template === "white" ? "image-full" : card.template,
                   })
                 }
@@ -392,8 +444,31 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
             </label>
           </div>
           {uploadError && <p className="text-xs text-terracotta">{uploadError}</p>}
-          <p className="text-[10px] text-indigo">JPEG/PNG/WebP/GIF, up to 10MB</p>
+          <p className="text-[10px] text-indigo">JPEG/PNG/WebP/GIF, up to 10MB. Drag the image on the card to reframe it.</p>
         </div>
+
+        {card.imageUrl && card.template !== "white" && (
+          <label className="flex flex-col gap-1">
+            <span className="go-label flex justify-between">
+              <span>Zoom</span>
+              <span>{Math.round((card.imageZoom ?? 1) * 100)}%</span>
+            </span>
+            <input
+              type="range"
+              min={MIN_IMAGE_ZOOM}
+              max={MAX_IMAGE_ZOOM}
+              step={0.05}
+              value={card.imageZoom ?? 1}
+              onChange={(e) => updateCard(card.id, { imageZoom: Number(e.target.value) })}
+              style={
+                {
+                  "--p": `${(((card.imageZoom ?? 1) - MIN_IMAGE_ZOOM) / (MAX_IMAGE_ZOOM - MIN_IMAGE_ZOOM)) * 100}%`,
+                } as React.CSSProperties
+              }
+              className="go-range"
+            />
+          </label>
+        )}
 
         <ColorField
           label="Text color"
@@ -488,12 +563,18 @@ function AutoTextarea({
 function CardPreview({
   card,
   sourceUrl,
+  format,
   onTextChange,
+  onImagePositionChange,
 }: {
   card: Card;
   sourceUrl: string;
+  format: CardFormat;
   onTextChange: (text: string) => void;
+  onImagePositionChange: (pos: { x: number; y: number }) => void;
 }) {
+  // Same platform-UI insets lib/render.tsx adds (all zeros for 4:5).
+  const safe = safeInsets(format);
   const hasImage = card.template !== "white" && !!card.imageUrl;
   const isBand = hasImage && (card.template === "image-top" || card.template === "image-bottom");
   const imageOnTop = isBand && card.template === "image-top";
@@ -513,6 +594,56 @@ function CardPreview({
   const imageFitClass = isSmallImage ? "object-scale-down" : "object-cover";
   const onImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) =>
     setNaturalSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight });
+
+  // Drag-to-reframe: moves the crop of a "cover" image (object-position, the
+  // same value lib/render.tsx hands satori). Only the axis where the image
+  // actually overflows its box can move; a small, letterboxed image can't.
+  const position = card.imagePosition ?? { x: 50, y: 50 };
+  const objectPosition = `${position.x}% ${position.y}%`;
+  const zoom = card.imageZoom ?? 1;
+  // Same scale-around-the-position-point lib/render.tsx applies.
+  const imageStyle: React.CSSProperties = {
+    objectPosition,
+    ...(zoom !== 1 ? { transform: `scale(${zoom})`, transformOrigin: objectPosition } : {}),
+  };
+  const drag = useRef<{ sx: number; sy: number; x: number; y: number; overX: number; overY: number } | null>(null);
+  const dragProps = isSmallImage && zoom === 1
+    ? {}
+    : {
+        onPointerDown: (e: React.PointerEvent<HTMLImageElement>) => {
+          const img = e.currentTarget;
+          const nw = img.naturalWidth;
+          const nh = img.naturalHeight;
+          if (!nw || !nh) return;
+          // offsetWidth/Height: the box before the zoom transform.
+          const box = { width: img.offsetWidth, height: img.offsetHeight };
+          const scale = Math.max(box.width / nw, box.height / nh) * zoom;
+          drag.current = {
+            sx: e.clientX,
+            sy: e.clientY,
+            x: position.x,
+            y: position.y,
+            overX: nw * scale - box.width,
+            overY: nh * scale - box.height,
+          };
+          img.setPointerCapture(e.pointerId);
+          e.preventDefault();
+        },
+        onPointerMove: (e: React.PointerEvent<HTMLImageElement>) => {
+          const d = drag.current;
+          if (!d) return;
+          // offset = pct × (box − image), so dragging right by dx means
+          // pct decreases by dx / overflow.
+          const axis = (start: number, delta: number, over: number) =>
+            over > 1 ? Math.round(Math.min(100, Math.max(0, start - (100 * delta) / over)) * 10) / 10 : start;
+          onImagePositionChange({ x: axis(d.x, e.clientX - d.sx, d.overX), y: axis(d.y, e.clientY - d.sy, d.overY) });
+        },
+        onPointerUp: () => (drag.current = null),
+        onPointerCancel: () => (drag.current = null),
+        draggable: false,
+        title: "Drag to reframe",
+      };
+  const dragClass = isSmallImage && zoom === 1 ? "" : "cursor-grab touch-none select-none active:cursor-grabbing";
 
   // Text size matches lib/render.tsx's fontSize for this exact template — a
   // fixed text-sm (14px) here used to look right only when the preview
@@ -551,7 +682,11 @@ function CardPreview({
   const footer = (
     <div
       className="absolute flex items-center justify-between gap-2"
-      style={{ left: cqw(FOOTER_INSET_X_RATIO), right: cqw(FOOTER_INSET_X_RATIO), bottom: cqh(FOOTER_BOTTOM_RATIO) }}
+      style={{
+        left: px(FOOTER_INSET_X),
+        right: px(FOOTER_INSET_X + safe.right),
+        bottom: px(FOOTER_BOTTOM + safe.bottom),
+      }}
     >
       <div
         className="truncate opacity-85"
@@ -580,8 +715,7 @@ function CardPreview({
         className="flex h-full w-full flex-col justify-center"
         style={{
           backgroundColor: card.bgColor,
-          padding: `0 ${cqw(CENTERED_TEXT_PADDING_X_RATIO)}`,
-          paddingBottom: `${FOOTER_CLEARANCE_RATIO * 100}%`,
+          padding: `${px(safe.top)} ${px(CENTERED_TEXT_PADDING_X + safe.right)} ${px(FOOTER_CLEARANCE + safe.bottom)} ${px(CENTERED_TEXT_PADDING_X)}`,
         }}
       >
         {textArea}
@@ -594,14 +728,18 @@ function CardPreview({
     // here used to leave this preview showing a different crop/gap than the
     // real PNG whenever text was short.
     const imageEl = (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={card.imageUrl!}
-        alt=""
-        onLoad={onImageLoad}
-        className={`w-full flex-1 ${imageFitClass}`}
-        style={{ minHeight: `${MIN_BAND_IMAGE_RATIO * 100}%` }}
-      />
+      // Wrapper is the flexing box; it clips the zoomed image inside it.
+      <div className="relative w-full flex-1 overflow-hidden" style={{ minHeight: cqw(MIN_BAND_IMAGE_RATIO) }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={card.imageUrl!}
+          alt=""
+          onLoad={onImageLoad}
+          {...dragProps}
+          className={`absolute inset-0 h-full w-full ${imageFitClass} ${dragClass}`}
+          style={imageStyle}
+        />
+      </div>
     );
     const textEl = (
       <div
@@ -613,7 +751,9 @@ function CardPreview({
           // here used to leave far less footer clearance than the real PNG
           // reserves, so ordinary (even unedited) text could overlap the
           // footer chip in the preview when it wouldn't in the final render.
-          padding: `${BAND_TEXT_PADDING_TOP_RATIO * 100}% ${BAND_TEXT_PADDING_X_RATIO * 100}% ${BAND_TEXT_PADDING_BOTTOM_RATIO * 100}%`,
+          padding: `${px(BAND_TEXT_PADDING_TOP + (imageOnTop ? 0 : safe.top))} ${px(BAND_TEXT_PADDING_X + safe.right)} ${px(
+            BAND_TEXT_PADDING_BOTTOM + (imageOnTop ? safe.bottom : 0)
+          )} ${px(BAND_TEXT_PADDING_X)}`,
         }}
       >
         {textArea}
@@ -653,8 +793,8 @@ function CardPreview({
         style={{
           backgroundColor: card.bgColor,
           padding: captionAtTop
-            ? `${cqw(CAPTION_WRAP_PADDING_TOP_RATIO)} ${cqw(CAPTION_WRAP_PADDING_X_RATIO)} 0 ${cqw(CAPTION_WRAP_PADDING_X_RATIO)}`
-            : `0 ${cqw(CAPTION_WRAP_PADDING_X_RATIO)} ${cqw(CAPTION_WRAP_PADDING_BOTTOM_RATIO)} ${cqw(CAPTION_WRAP_PADDING_X_RATIO)}`,
+            ? `${px(CAPTION_WRAP_PADDING_TOP + safe.top)} ${px(CAPTION_WRAP_PADDING_X + safe.right)} 0 ${px(CAPTION_WRAP_PADDING_X)}`
+            : `0 ${px(CAPTION_WRAP_PADDING_X + safe.right)} ${px(CAPTION_WRAP_PADDING_BOTTOM + safe.bottom)} ${px(CAPTION_WRAP_PADDING_X)}`,
         }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -662,7 +802,9 @@ function CardPreview({
           src={card.imageUrl!}
           alt=""
           onLoad={onImageLoad}
-          className={`absolute inset-0 h-full w-full ${imageFitClass}`}
+          {...dragProps}
+          className={`absolute inset-0 h-full w-full ${imageFitClass} ${dragClass}`}
+          style={imageStyle}
         />
         <div
           className="relative w-full"
@@ -678,10 +820,125 @@ function CardPreview({
     );
   }
 
+  // TikTok mock color: over a photo, white with a dark shadow (like TikTok's
+  // own UI); over a flat background, whichever of ink/white reads on it.
+  const overlayTone = hasImage
+    ? { color: "rgba(255,255,255,0.85)", shadow: "drop-shadow(0 0 1.5px rgba(0,0,0,0.75))" }
+    : isLightColor(card.bgColor)
+    ? { color: "rgba(17,17,17,0.45)", shadow: "none" }
+    : { color: "rgba(255,255,255,0.55)", shadow: "none" };
+
   return (
     <div className="relative h-full w-full overflow-hidden">
       {content}
       {footer}
+      {format === "9:16" && (
+        <>
+          {/* Preview-only guide (not in the PNG): the area TikTok leaves clear. */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute border border-dashed"
+            style={{
+              top: px(safe.top),
+              right: px(safe.right + 40),
+              bottom: px(safe.bottom),
+              left: px(24),
+              borderColor: overlayTone.color,
+              filter: overlayTone.shadow,
+            }}
+          />
+          <TikTokOverlay tone={overlayTone} />
+        </>
+      )}
+    </div>
+  );
+}
+
+// A pale, line-style stand-in for TikTok's own UI over a 9:16 post — shows
+// why text keeps out of the top, bottom and right edges. Preview only, never
+// in the PNG. Positions are card px (1080×1920) via px(), like everything
+// else in the preview; the tone (see CardPreview) keeps it readable on
+// photos and flat backgrounds alike.
+type OverlayTone = { color: string; shadow: string };
+
+function isLightColor(hex: string): boolean {
+  const m = hex.replace("#", "").match(/.{2}/g);
+  if (!m || m.length < 3) return true;
+  const [r, g, b] = m.map((h) => parseInt(h, 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150;
+}
+
+function TikTokOverlay({ tone }: { tone: OverlayTone }) {
+  const icon = (d: React.ReactNode) => (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      style={{ width: px(64), height: px(64) }}
+    >
+      {d}
+    </svg>
+  );
+  const action = (svg: React.ReactNode, label: string) => (
+    <div className="flex flex-col items-center" style={{ gap: px(6) }}>
+      {svg}
+      <span style={{ fontSize: px(22) }}>{label}</span>
+    </div>
+  );
+  const bar = (width: number) => (
+    <div className="rounded-full bg-current" style={{ width: px(width), height: px(16) }} />
+  );
+
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0"
+      style={{ fontFamily: "Inter, sans-serif", color: tone.color, filter: tone.shadow }}
+    >
+      {/* top tabs */}
+      <div
+        className="absolute inset-x-0 flex justify-center"
+        style={{ top: px(64), gap: px(40), fontSize: px(32) }}
+      >
+        <span style={{ opacity: 0.7 }}>Following</span>
+        <span className="flex flex-col items-center font-bold" style={{ gap: px(8) }}>
+          For You
+          <span className="bg-current" style={{ width: px(48), height: px(4) }} />
+        </span>
+      </div>
+
+      {/* right action column */}
+      <div
+        className="absolute flex flex-col items-center"
+        style={{ right: px(24), bottom: px(150), width: px(96), gap: px(34) }}
+      >
+        <div className="relative rounded-full border-current" style={{ width: px(84), height: px(84), borderWidth: px(3) }}>
+          <span
+            className="absolute left-1/2 flex -translate-x-1/2 items-center justify-center rounded-full border-current font-bold"
+            style={{ bottom: px(-18), width: px(34), height: px(34), borderWidth: px(3), fontSize: px(26), lineHeight: 1 }}
+          >
+            +
+          </span>
+        </div>
+        {action(icon(<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />), "12.4K")}
+        {action(icon(<path d="M4 12a8 7 0 1 1 4 6l-4 2 1-4a7 7 0 0 1-1-4z" />), "318")}
+        {action(icon(<path d="M7 4h10v16l-5-4-5 4z" />), "1.2K")}
+        {action(icon(<path d="M14 5l6 6-6 6v-4c-5 0-8 1.5-10 5 1-5 4-9 10-9z" />), "Share")}
+        <div className="rounded-full border-current" style={{ width: px(64), height: px(64), borderWidth: px(10) }} />
+      </div>
+
+      {/* bottom-left: author, caption, sound */}
+      <div className="absolute flex flex-col" style={{ left: px(32), bottom: px(130), gap: px(18) }}>
+        <span className="font-bold" style={{ fontSize: px(30) }}>
+          @your.account
+        </span>
+        {bar(620)}
+        {bar(460)}
+        <span style={{ fontSize: px(24), opacity: 0.8 }}>♫ original sound</span>
+      </div>
     </div>
   );
 }

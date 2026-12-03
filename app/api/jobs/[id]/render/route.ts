@@ -22,7 +22,7 @@ export async function POST(
   try {
     const cards = await Promise.all(
       job.cards.map(async (card) => {
-        const png = await renderCard(card, job.sourceUrl);
+        const png = await renderCard(card, job.sourceUrl, job.format);
         fs.writeFileSync(cardFilePath(id, card.id), png);
         return { ...card, renderUrl: `/api/files/${id}/${card.id}` };
       })
