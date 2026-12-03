@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useRef, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState } from "react";
 import JSZip from "jszip";
 import { MIN_DIMENSION } from "@/lib/constants";
 import {
@@ -11,8 +11,10 @@ import {
   cardHeight,
   safeInsets,
   type CardFormat,
+  type SafeInsets,
   MIN_BAND_IMAGE_RATIO,
   MIN_IMAGE_ZOOM,
+  imageRect,
   MAX_IMAGE_ZOOM,
   FOOTER_CLEARANCE,
   BAND_TEXT_PADDING_TOP,
@@ -232,7 +234,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setJob((prev) => (prev ? { ...prev, status: "ready" } : prev))}
-                className="go-btn go-btn-sm go-btn-outline"
+                className="go-btn go-btn-sm go-btn-outline go-btn-back"
               >
                 Edit
               </button>
@@ -292,6 +294,25 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
         >
           {decodeSourceUrl(job.sourceUrl)}
         </a>
+        <div className="mt-6 flex flex-col gap-1">
+          <span className="go-label">Format</span>
+          <div className="flex gap-2 lg:flex-col">
+            {CARD_FORMATS.map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setFormat(f)}
+                aria-pressed={format === f}
+                className={`go-btn go-btn-sm go-btn-noarrow min-w-0 flex-1 !px-3 ${format === f ? "" : "go-btn-outline"}`}
+              >
+                {FORMAT_SPECS[f].label}
+              </button>
+            ))}
+          </div>
+          <p className="text-[10px] text-indigo">
+            Applies to all cards. {format === "9:16" && "Dashed area: TikTok's buttons and caption cover the rest."}
+          </p>
+        </div>
       </div>
 
       <div className="flex flex-col items-center gap-3">
@@ -350,26 +371,6 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
       </div>
 
       <div className="go-plate flex flex-col gap-4 lg:w-72 lg:flex-shrink-0">
-        <div className="flex flex-col gap-1">
-          <span className="go-label">Format</span>
-          <div className="flex gap-2">
-            {CARD_FORMATS.map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setFormat(f)}
-                aria-pressed={format === f}
-                className={`go-btn go-btn-sm go-btn-noarrow min-w-0 flex-1 !px-3 ${format === f ? "" : "go-btn-outline"}`}
-              >
-                {FORMAT_SPECS[f].label}
-              </button>
-            ))}
-          </div>
-          <p className="text-[10px] text-indigo">
-            Applies to all cards. {format === "9:16" && "Dashed area: TikTok's buttons and caption cover the rest."}
-          </p>
-        </div>
-
         <div className="flex flex-col gap-1">
           <span className="go-label">Layout</span>
           <div className="flex flex-wrap gap-2">
@@ -552,7 +553,10 @@ function AutoTextarea({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       rows={1}
-      className={`cursor-text resize-none overflow-hidden border-none bg-transparent font-bold outline-none ${className ?? ""}`}
+      // block: an inline textarea leaves a line-gap strip below it (the
+      // descender space of its line box) — confirmed ~25 card px of extra
+      // height on the caption chip vs the PNG, which has no such gap.
+      className={`block cursor-text resize-none overflow-hidden border-none bg-transparent p-0 font-bold outline-none ${className ?? ""}`}
       style={{ color, fontSize, lineHeight: 1.35 }}
     />
   );
@@ -595,55 +599,75 @@ function CardPreview({
   const onImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) =>
     setNaturalSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight });
 
-  // Drag-to-reframe: moves the crop of a "cover" image (object-position, the
-  // same value lib/render.tsx hands satori). Only the axis where the image
-  // actually overflows its box can move; a small, letterboxed image can't.
+  // Image placement: explicit size/position from imageRect() — the same
+  // formula lib/render.tsx uses for the PNG — inside a measured box (the
+  // whole card, or the band layout's image strip). Until the box and the
+  // image's natural size are known, plain object-fit stands in.
   const position = card.imagePosition ?? { x: 50, y: 50 };
-  const objectPosition = `${position.x}% ${position.y}%`;
   const zoom = card.imageZoom ?? 1;
-  // Same scale-around-the-position-point lib/render.tsx applies.
-  const imageStyle: React.CSSProperties = {
-    objectPosition,
-    ...(zoom !== 1 ? { transform: `scale(${zoom})`, transformOrigin: objectPosition } : {}),
-  };
+  const [imageBox, setImageBox] = useState<{ w: number; h: number } | null>(null);
+  const boxObserver = useRef<ResizeObserver | null>(null);
+  // Stable callback ref (re-runs only when the box element itself changes,
+  // e.g. switching band ↔ full layout), and state only on a real change.
+  const imageBoxRef = useCallback((el: HTMLDivElement | null) => {
+    boxObserver.current?.disconnect();
+    boxObserver.current = null;
+    if (!el) return;
+    const measure = () =>
+      setImageBox((prev) =>
+        prev && prev.w === el.clientWidth && prev.h === el.clientHeight ? prev : { w: el.clientWidth, h: el.clientHeight }
+      );
+    boxObserver.current = new ResizeObserver(measure);
+    boxObserver.current.observe(el);
+  }, []);
+  const rect =
+    imageBox && naturalSize && imageBox.w > 0 && imageBox.h > 0
+      ? imageRect(imageBox, naturalSize, { zoom, x: position.x, y: position.y, small: isSmallImage })
+      : null;
+  const imageStyle: React.CSSProperties | undefined =
+    rect && imageBox
+      ? {
+          left: `${(rect.left / imageBox.w) * 100}%`,
+          top: `${(rect.top / imageBox.h) * 100}%`,
+          width: `${(rect.width / imageBox.w) * 100}%`,
+          height: `${(rect.height / imageBox.h) * 100}%`,
+          maxWidth: "none",
+        }
+      : undefined;
+  const imageClass = rect ? "absolute" : `absolute inset-0 h-full w-full ${imageFitClass}`;
+
+  // Drag-to-reframe: changes x/y (object-position-like, see imageRect).
+  // Per axis, image-vs-box overflow decides the direction: an image bigger
+  // than its box slides under it, a smaller one (zoomed out) moves inside it.
   const drag = useRef<{ sx: number; sy: number; x: number; y: number; overX: number; overY: number } | null>(null);
-  const dragProps = isSmallImage && zoom === 1
-    ? {}
-    : {
-        onPointerDown: (e: React.PointerEvent<HTMLImageElement>) => {
-          const img = e.currentTarget;
-          const nw = img.naturalWidth;
-          const nh = img.naturalHeight;
-          if (!nw || !nh) return;
-          // offsetWidth/Height: the box before the zoom transform.
-          const box = { width: img.offsetWidth, height: img.offsetHeight };
-          const scale = Math.max(box.width / nw, box.height / nh) * zoom;
-          drag.current = {
-            sx: e.clientX,
-            sy: e.clientY,
-            x: position.x,
-            y: position.y,
-            overX: nw * scale - box.width,
-            overY: nh * scale - box.height,
-          };
-          img.setPointerCapture(e.pointerId);
-          e.preventDefault();
-        },
-        onPointerMove: (e: React.PointerEvent<HTMLImageElement>) => {
-          const d = drag.current;
-          if (!d) return;
-          // offset = pct × (box − image), so dragging right by dx means
-          // pct decreases by dx / overflow.
-          const axis = (start: number, delta: number, over: number) =>
-            over > 1 ? Math.round(Math.min(100, Math.max(0, start - (100 * delta) / over)) * 10) / 10 : start;
-          onImagePositionChange({ x: axis(d.x, e.clientX - d.sx, d.overX), y: axis(d.y, e.clientY - d.sy, d.overY) });
-        },
-        onPointerUp: () => (drag.current = null),
-        onPointerCancel: () => (drag.current = null),
-        draggable: false,
-        title: "Drag to reframe",
+  const dragProps = {
+    onPointerDown: (e: React.PointerEvent<HTMLImageElement>) => {
+      if (!rect || !imageBox) return;
+      drag.current = {
+        sx: e.clientX,
+        sy: e.clientY,
+        x: position.x,
+        y: position.y,
+        overX: rect.width - imageBox.w,
+        overY: rect.height - imageBox.h,
       };
-  const dragClass = isSmallImage && zoom === 1 ? "" : "cursor-grab touch-none select-none active:cursor-grabbing";
+      e.currentTarget.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLImageElement>) => {
+      const d = drag.current;
+      if (!d) return;
+      // left = (box − image) × x/100, so moving by dx changes x by −100·dx/overflow.
+      const axis = (start: number, delta: number, over: number) =>
+        Math.abs(over) > 1 ? Math.round(Math.min(100, Math.max(0, start - (100 * delta) / over)) * 10) / 10 : start;
+      onImagePositionChange({ x: axis(d.x, e.clientX - d.sx, d.overX), y: axis(d.y, e.clientY - d.sy, d.overY) });
+    },
+    onPointerUp: () => (drag.current = null),
+    onPointerCancel: () => (drag.current = null),
+    draggable: false,
+    title: "Drag to reframe",
+  };
+  const dragClass = "cursor-grab touch-none select-none active:cursor-grabbing";
 
   // Text size matches lib/render.tsx's fontSize for this exact template — a
   // fixed text-sm (14px) here used to look right only when the preview
@@ -729,14 +753,18 @@ function CardPreview({
     // real PNG whenever text was short.
     const imageEl = (
       // Wrapper is the flexing box; it clips the zoomed image inside it.
-      <div className="relative w-full flex-1 overflow-hidden" style={{ minHeight: cqw(MIN_BAND_IMAGE_RATIO) }}>
+      <div
+        ref={imageBoxRef}
+        className="relative w-full flex-1 overflow-hidden"
+        style={{ minHeight: cqw(MIN_BAND_IMAGE_RATIO) }}
+      >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={card.imageUrl!}
           alt=""
           onLoad={onImageLoad}
           {...dragProps}
-          className={`absolute inset-0 h-full w-full ${imageFitClass} ${dragClass}`}
+          className={`${imageClass} ${dragClass}`}
           style={imageStyle}
         />
       </div>
@@ -803,7 +831,7 @@ function CardPreview({
           alt=""
           onLoad={onImageLoad}
           {...dragProps}
-          className={`absolute inset-0 h-full w-full ${imageFitClass} ${dragClass}`}
+          className={`${imageClass} ${dragClass}`}
           style={imageStyle}
         />
         <div
@@ -820,16 +848,8 @@ function CardPreview({
     );
   }
 
-  // TikTok mock color: over a photo, white with a dark shadow (like TikTok's
-  // own UI); over a flat background, whichever of ink/white reads on it.
-  const overlayTone = hasImage
-    ? { color: "rgba(255,255,255,0.85)", shadow: "drop-shadow(0 0 1.5px rgba(0,0,0,0.75))" }
-    : isLightColor(card.bgColor)
-    ? { color: "rgba(17,17,17,0.45)", shadow: "none" }
-    : { color: "rgba(255,255,255,0.55)", shadow: "none" };
-
   return (
-    <div className="relative h-full w-full overflow-hidden">
+    <div ref={isBand ? undefined : imageBoxRef} className="relative h-full w-full overflow-hidden">
       {content}
       {footer}
       {format === "9:16" && (
@@ -843,11 +863,11 @@ function CardPreview({
               right: px(safe.right + 40),
               bottom: px(safe.bottom),
               left: px(24),
-              borderColor: overlayTone.color,
-              filter: overlayTone.shadow,
+              // Mid gray: visible on white cards and on photos alike.
+              borderColor: "rgba(128,128,128,0.75)",
             }}
           />
-          <TikTokOverlay tone={overlayTone} />
+          <TikTokOverlay safe={safe} />
         </>
       )}
     </div>
@@ -859,85 +879,111 @@ function CardPreview({
 // in the PNG. Positions are card px (1080×1920) via px(), like everything
 // else in the preview; the tone (see CardPreview) keeps it readable on
 // photos and flat backgrounds alike.
-type OverlayTone = { color: string; shadow: string };
-
-function isLightColor(hex: string): boolean {
-  const m = hex.replace("#", "").match(/.{2}/g);
-  if (!m || m.length < 3) return true;
-  const [r, g, b] = m.map((h) => parseInt(h, 16));
-  return 0.299 * r + 0.587 * g + 0.114 * b > 150;
-}
-
-function TikTokOverlay({ tone }: { tone: OverlayTone }) {
+function TikTokOverlay({ safe }: { safe: SafeInsets }) {
+  // White UI like TikTok's own, made readable on any card the way the app
+  // itself does it: soft dark gradients behind the top tabs and the bottom
+  // caption, and a translucent bubble behind each action icon — no hard
+  // gray blocks over the card.
+  const shadow = "0 1px 2px rgba(0,0,0,0.35)";
+  const bubble = (children: React.ReactNode, label?: string) => (
+    <div className="flex flex-col items-center" style={{ gap: px(8) }}>
+      <div
+        className="flex items-center justify-center rounded-full"
+        style={{ width: px(92), height: px(92), background: "rgba(17,17,17,0.28)", backdropFilter: "blur(6px)" }}
+      >
+        {children}
+      </div>
+      {label && (
+        <span className="rounded-full" style={{ fontSize: px(22), padding: `0 ${px(10)}`, background: "rgba(17,17,17,0.28)" }}>
+          {label}
+        </span>
+      )}
+    </div>
+  );
   const icon = (d: React.ReactNode) => (
     <svg
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.6"
+      strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
-      style={{ width: px(64), height: px(64) }}
+      style={{ width: px(52), height: px(52) }}
     >
       {d}
     </svg>
   );
-  const action = (svg: React.ReactNode, label: string) => (
-    <div className="flex flex-col items-center" style={{ gap: px(6) }}>
-      {svg}
-      <span style={{ fontSize: px(22) }}>{label}</span>
-    </div>
-  );
-  const bar = (width: number) => (
-    <div className="rounded-full bg-current" style={{ width: px(width), height: px(16) }} />
+  const bar = (width: number, opacity: number) => (
+    <div className="rounded-full bg-current" style={{ width: px(width), height: px(14), opacity }} />
   );
 
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-0"
-      style={{ fontFamily: "Inter, sans-serif", color: tone.color, filter: tone.shadow }}
+      className="pointer-events-none absolute inset-0 text-white"
+      style={{ fontFamily: "Inter, sans-serif", textShadow: shadow }}
     >
-      {/* top tabs */}
       <div
-        className="absolute inset-x-0 flex justify-center"
-        style={{ top: px(64), gap: px(40), fontSize: px(32) }}
-      >
-        <span style={{ opacity: 0.7 }}>Following</span>
+        className="absolute inset-x-0 top-0"
+        style={{ height: px(safe.top + 80), background: "linear-gradient(rgba(17,17,17,0.42), rgba(17,17,17,0))" }}
+      />
+      <div
+        className="absolute inset-x-0 bottom-0"
+        style={{
+          height: px(safe.bottom + 120),
+          background: "linear-gradient(to top, rgba(17,17,17,0.55), rgba(17,17,17,0.3) 55%, rgba(17,17,17,0))",
+        }}
+      />
+
+      {/* top tabs */}
+      <div className="absolute inset-x-0 flex justify-center" style={{ top: px(56), gap: px(40), fontSize: px(32) }}>
+        <span style={{ opacity: 0.75 }}>Following</span>
         <span className="flex flex-col items-center font-bold" style={{ gap: px(8) }}>
           For You
-          <span className="bg-current" style={{ width: px(48), height: px(4) }} />
+          <span className="rounded-full bg-current" style={{ width: px(48), height: px(5) }} />
         </span>
       </div>
 
       {/* right action column */}
       <div
         className="absolute flex flex-col items-center"
-        style={{ right: px(24), bottom: px(150), width: px(96), gap: px(34) }}
+        style={{ right: px(20), bottom: px(130), width: px(100), gap: px(26) }}
       >
-        <div className="relative rounded-full border-current" style={{ width: px(84), height: px(84), borderWidth: px(3) }}>
+        <div className="relative" style={{ marginBottom: px(10) }}>
+          {bubble(icon(<><circle cx="12" cy="9" r="3.5" /><path d="M5.5 19c1.2-3.2 3.7-4.8 6.5-4.8s5.3 1.6 6.5 4.8" /></>))}
           <span
-            className="absolute left-1/2 flex -translate-x-1/2 items-center justify-center rounded-full border-current font-bold"
-            style={{ bottom: px(-18), width: px(34), height: px(34), borderWidth: px(3), fontSize: px(26), lineHeight: 1 }}
+            className="absolute left-1/2 flex -translate-x-1/2 items-center justify-center rounded-full font-bold"
+            style={{
+              bottom: px(-14),
+              width: px(32),
+              height: px(32),
+              fontSize: px(26),
+              lineHeight: 1,
+              background: "var(--go-terracotta)",
+              textShadow: "none",
+            }}
           >
             +
           </span>
         </div>
-        {action(icon(<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />), "12.4K")}
-        {action(icon(<path d="M4 12a8 7 0 1 1 4 6l-4 2 1-4a7 7 0 0 1-1-4z" />), "318")}
-        {action(icon(<path d="M7 4h10v16l-5-4-5 4z" />), "1.2K")}
-        {action(icon(<path d="M14 5l6 6-6 6v-4c-5 0-8 1.5-10 5 1-5 4-9 10-9z" />), "Share")}
-        <div className="rounded-full border-current" style={{ width: px(64), height: px(64), borderWidth: px(10) }} />
+        {bubble(icon(<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />), "12.4K")}
+        {bubble(icon(<path d="M4 12a8 7 0 1 1 4 6l-4 2 1-4a7 7 0 0 1-1-4z" />), "318")}
+        {bubble(icon(<path d="M7 4h10v16l-5-4-5 4z" />), "1.2K")}
+        {bubble(icon(<path d="M14 5l6 6-6 6v-4c-5 0-8 1.5-10 5 1-5 4-9 10-9z" />), "Share")}
+        <div
+          className="rounded-full"
+          style={{ width: px(70), height: px(70), border: `${px(14)} solid rgba(17,17,17,0.55)`, outline: `${px(3)} solid currentColor` }}
+        />
       </div>
 
       {/* bottom-left: author, caption, sound */}
-      <div className="absolute flex flex-col" style={{ left: px(32), bottom: px(130), gap: px(18) }}>
+      <div className="absolute flex flex-col" style={{ left: px(32), bottom: px(120), gap: px(16) }}>
         <span className="font-bold" style={{ fontSize: px(30) }}>
           @your.account
         </span>
-        {bar(620)}
-        {bar(460)}
-        <span style={{ fontSize: px(24), opacity: 0.8 }}>♫ original sound</span>
+        {bar(600, 0.9)}
+        {bar(440, 0.9)}
+        <span style={{ fontSize: px(24), opacity: 0.85 }}>♫ original sound</span>
       </div>
     </div>
   );

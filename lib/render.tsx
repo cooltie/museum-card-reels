@@ -9,6 +9,7 @@ import {
   CARD_WIDTH as WIDTH,
   cardHeight,
   safeInsets,
+  imageRect,
   type CardFormat,
   MIN_BAND_IMAGE_HEIGHT,
   FOOTER_CLEARANCE,
@@ -88,7 +89,9 @@ function loadFonts(): SatoriFont[] {
   return fonts;
 }
 
-type RenderImage = { dataUri: string; fit: "cover" | "scale-down" };
+type Box = { w: number; h: number };
+const BAND_IMAGE_KEY = "band-image-box";
+type RenderImage = { dataUri: string; fit: "cover" | "scale-down"; natural: Box | null };
 
 const EXT_TO_MEDIA_TYPE: Record<string, string> = {
   jpg: "image/jpeg",
@@ -128,7 +131,11 @@ async function loadRenderImage(url: string): Promise<RenderImage | null> {
   // visibly blurry — show it at its natural size instead (letterboxed on
   // bg.color) rather than upscaling it.
   const fit = meta && isLargeEnough(meta) ? "cover" : "scale-down";
-  return { dataUri, fit };
+  // Pixel size satori will see (after toRenderSize's resize/rotate) — what
+  // imageRect() needs to place a zoomed/moved image exactly.
+  const renderedMeta = await getImageMeta(resized.data);
+  const natural = renderedMeta ? { w: renderedMeta.width, h: renderedMeta.height } : null;
+  return { dataUri, fit, natural };
 }
 
 // Full URL (protocol stripped, percent-escapes decoded) rather than just the
@@ -150,13 +157,34 @@ export async function renderCard(card: Card, sourceUrl: string, format?: CardFor
   const rendered = card.imageUrl ? await loadRenderImage(card.imageUrl) : null;
   const imageDataUri = rendered?.dataUri ?? null;
   const imageFit = rendered?.fit ?? "cover";
-  // Same object-position math as CSS (satori's cover branch offsets by
-  // pct × (box − image)), so the review screen's drag-to-reframe matches.
-  const imagePosition = `${card.imagePosition?.x ?? 50}% ${card.imagePosition?.y ?? 50}%`;
-  // Zoom = scale around that same point, inside an overflow-hidden box.
-  const imageZoom = card.imageZoom ?? 1;
-  const zoomStyle =
-    imageZoom !== 1 ? { transform: `scale(${imageZoom})`, transformOrigin: imagePosition } : {};
+  // Explicit size/position from imageRect() — the same formula the review
+  // preview uses — rather than object-fit + transform: CSS crops to the box
+  // *before* a transform scales it, so zooming below 100% would shrink an
+  // already-cropped picture instead of revealing the rest of it.
+  const naturalSize = rendered?.natural ?? null;
+  const placedImage = (box: Box | null) => {
+    const rect =
+      box && naturalSize
+        ? imageRect(box, naturalSize, {
+            zoom: card.imageZoom ?? 1,
+            x: card.imagePosition?.x,
+            y: card.imagePosition?.y,
+            small: imageFit === "scale-down",
+          })
+        : null;
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={imageDataUri!}
+        alt=""
+        style={
+          rect
+            ? { position: "absolute", left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+            : { position: "absolute", top: 0, left: 0, width: "100%", height: "100%", objectFit: imageFit }
+        }
+      />
+    );
+  };
   const hasImage = card.template !== "white" && !!imageDataUri;
   // "band" layouts put the image in a strip with text on a flat bg.color
   // plate below/above it; "full" overlays a Reels-style caption chip
@@ -277,8 +305,9 @@ export async function renderCard(card: Card, sourceUrl: string, format?: CardFor
 
   // Band image: the box flexes to fill what the text leaves (min height
   // kept), and clips the zoomed image inside it.
-  const bandImage = (
+  const bandImage = (bandBox: Box | null) => (
     <div
+      key={BAND_IMAGE_KEY}
       style={{
         display: "flex",
         position: "relative",
@@ -288,21 +317,7 @@ export async function renderCard(card: Card, sourceUrl: string, format?: CardFor
         minHeight: MIN_BAND_IMAGE_HEIGHT,
       }}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={imageDataUri!}
-        alt=""
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          width: "100%",
-          height: "100%",
-          objectFit: imageFit,
-          objectPosition: imagePosition,
-          ...zoomStyle,
-        }}
-      />
+      {placedImage(bandBox)}
     </div>
   );
 
@@ -319,7 +334,7 @@ export async function renderCard(card: Card, sourceUrl: string, format?: CardFor
     </div>
   );
 
-  const element = (
+  const buildElement = (bandBox: Box | null) => (
     <div
       style={{
         width: WIDTH,
@@ -332,23 +347,7 @@ export async function renderCard(card: Card, sourceUrl: string, format?: CardFor
         fontFamily: "Inter",
       }}
     >
-      {isOverlay && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={imageDataUri!}
-          alt=""
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            width: WIDTH,
-            height: HEIGHT,
-            objectFit: imageFit,
-            objectPosition: imagePosition,
-            ...zoomStyle,
-          }}
-        />
-      )}
+      {isOverlay && placedImage({ w: WIDTH, h: HEIGHT })}
       {isOverlay && (
         <div style={{ display: "flex", flexDirection: "column", marginTop: captionAtTop ? 0 : "auto" }}>
           {captionChip}
@@ -361,9 +360,9 @@ export async function renderCard(card: Card, sourceUrl: string, format?: CardFor
         // height: HEIGHT makes this the full card (it's the only flow
         // child), so the image's flex: 1 below has real slack to fill.
         <div style={{ display: "flex", flexDirection: "column", height: HEIGHT }}>
-          {imageOnTop && bandImage}
+          {imageOnTop && bandImage(bandBox)}
           {textBlock}
-          {!imageOnTop && bandImage}
+          {!imageOnTop && bandImage(bandBox)}
         </div>
       )}
 
@@ -403,7 +402,22 @@ export async function renderCard(card: Card, sourceUrl: string, format?: CardFor
     </div>
   );
 
-  const svg = await satori(element, {
+  // The band's image strip gets whatever height the text leaves, which only
+  // satori's own layout knows — so a band card is laid out once to measure
+  // that strip, then rendered for real with the image placed inside it.
+  let bandBox: Box | null = null;
+  if (isBand) {
+    await satori(buildElement(null), {
+      width: WIDTH,
+      height: HEIGHT,
+      fonts: loadFonts(),
+      onNodeDetected: (node) => {
+        if (node.key === BAND_IMAGE_KEY) bandBox = { w: node.width, h: node.height };
+      },
+    });
+  }
+
+  const svg = await satori(buildElement(bandBox), {
     width: WIDTH,
     height: HEIGHT,
     fonts: loadFonts(),

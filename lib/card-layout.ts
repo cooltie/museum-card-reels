@@ -37,8 +37,10 @@ export function safeInsets(format: CardFormat = DEFAULT_CARD_FORMAT): SafeInsets
 // nothing by long text (lib/render.tsx's flex: 1 fill).
 export const MIN_BAND_IMAGE_HEIGHT = 300;
 
-// Image zoom on top of "cover" fit (1 = just covers the box).
-export const MIN_IMAGE_ZOOM = 1;
+// Image zoom on top of "cover" fit (1 = just covers the box). Below 1 the
+// image shrinks inside the box, with the card's bg color around it — for
+// shapes that "cover" would crop too hard (e.g. a wide photo in 9:16).
+export const MIN_IMAGE_ZOOM = 0.25;
 export const MAX_IMAGE_ZOOM = 3;
 // As a fraction of WIDTH (use as cqw), so it holds for every format.
 export const MIN_BAND_IMAGE_RATIO = MIN_BAND_IMAGE_HEIGHT / CARD_WIDTH;
@@ -135,3 +137,31 @@ export const FOOTER_INSET_X_RATIO = FOOTER_INSET_X / CARD_WIDTH;
 // pixel distance as a height-relative value, and it holds for every format).
 export const FOOTER_BOTTOM = 40;
 export const FOOTER_BOTTOM_RATIO = FOOTER_BOTTOM / CARD_WIDTH;
+
+// Where a card image sits inside its box (full card, or the band layout's
+// image strip) — one formula shared by lib/render.tsx and the review
+// preview, in whatever units box/natural are given in.
+// Base size: "cover" (fills the box, crops the overflow), or for a small
+// image (`small`, see MIN_DIMENSION) its natural size, shrunk only if it
+// doesn't fit — never upscaled into blur. `zoom` scales that base; below 1
+// the image ends up smaller than the box with the card's bg around it.
+// `x`/`y` (0–100) work like CSS object-position: the image's x% point lines
+// up with the box's x% point, so 0–100 never opens a gap while the image is
+// bigger than the box, and moves it around inside the box when smaller.
+export function imageRect(
+  box: { w: number; h: number },
+  natural: { w: number; h: number },
+  { zoom = 1, x = 50, y = 50, small = false }: { zoom?: number; x?: number; y?: number; small?: boolean }
+): { left: number; top: number; width: number; height: number } {
+  const base = small
+    ? Math.min(1, box.w / natural.w, box.h / natural.h)
+    : Math.max(box.w / natural.w, box.h / natural.h);
+  const width = natural.w * base * zoom;
+  const height = natural.h * base * zoom;
+  return {
+    left: ((box.w - width) * x) / 100,
+    top: ((box.h - height) * y) / 100,
+    width,
+    height,
+  };
+}

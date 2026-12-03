@@ -162,6 +162,13 @@ body {
 .go-btn-noarrow::after {
   content: none;
 }
+/* "go back" buttons: arrow on the left, pointing left */
+.go-btn-back::after {
+  content: none;
+}
+.go-btn-back::before {
+  content: "←";
+}
 .go-btn-outline {
   background: none;
   color: var(--go-ink);
