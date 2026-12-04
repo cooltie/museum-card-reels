@@ -119,9 +119,10 @@ order by count(*) desc;
 
 ## Deploy на Railway
 
-Прод: сервис `museum-card-reels` в проекте `splendid-courtesy`
-(https://museum-card-reels-production.up.railway.app). Сборка — по
-`Dockerfile`. Git-remote'а нет, деплой идёт прямо из локальной папки.
+Прод: сервис `into cards` в проекте `plendid-courtesy` (без «s» в начале —
+не `splendid`), https://into-cards.up.railway.app. Сборка — по `Dockerfile`.
+Код лежит на GitHub (`cooltie/museum-card-reels`), но Railway к нему не
+подключён: деплой идёт прямо из локальной папки.
 
 ### Как это устроено
 
@@ -131,8 +132,8 @@ order by count(*) desc;
 запускает контейнер. Локальный Docker не нужен. Публичный домен
 проксирует на порт 3000 контейнера.
 
-Важно: CI и GitHub нет — деплоится **текущее состояние папки**, а не
-последний коммит. Перед `railway up` проверь `git status`: незакоммиченный
+Важно: пуш в GitHub деплой не запускает. Деплоится **текущее состояние
+папки**, а не последний коммит. Перед `railway up` проверь `git status`: незакоммиченный
 мусор (например, сломанный `package-lock.json`) уедет на сервер вместе с
 остальным.
 
@@ -143,9 +144,9 @@ order by count(*) desc;
 
 ```bash
 railway login
-railway link -p splendid-courtesy      # или свой проект
-railway add -s museum-card-reels       # пустой сервис
-railway up -d -s museum-card-reels     # собрать и задеплоить
+railway link -p plendid-courtesy       # или свой проект; в списке сервисов выбрать «into cards»
+railway add -s "into cards"            # пустой сервис (только для нового проекта)
+railway up -d                          # собрать и задеплоить в привязанный сервис
 railway domain                         # публичный URL
 ```
 
